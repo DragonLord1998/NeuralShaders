@@ -65,7 +65,9 @@ A file can carry hair in `extras.neural_character.hair`; `loadCharacter` reads i
 | `ledBy`, `share` | for each strand its three guides, and how much each of them counts |
 | `colour`, `stiffness`, `bone` | linear colour; 0 hangs like silk, 1 hardly moves; the bone it grows on |
 
-It was combed as it is in the file, and that is how it comes to rest. Four seconds after the character has stopped it stands still and costs nothing any more.
+If the character has two eyes, hair keeps beside the face: a fringe that was combed to the eyes stays one, and whatever would lie over cheeks and mouth falls beside them. `mesh.hair.face = { at, apart }` says where the eyes are, if they are not a part of the mesh. From afar fewer strands are drawn, two pixels wide and with soft edges (with 4 samples a pixel). The skin takes the colour of the hair where hair grows.
+
+Hair was combed as it is in the file, and that is how it comes to rest. Four seconds after the character has stopped it stands still and costs nothing any more.
 
 `SkinState` lets heat, cold, wind, water and pressing act over time, for characters without a body model.
 
@@ -141,7 +143,7 @@ This opens a real Chrome without a window; to use one that is installed already:
 - wet skin is darker, fuller in colour and shinier, flushed skin redder, pale skin lighter; beads, running drops and goosebumps are there; an ear glows red against the light
 - values for single points, bones, offsets and a colour map do what they should; skin and cloth, drawn into one open pass, throw shadows on each other
 - a character file is read with its picture, marks and hair; a picture keeps its colours and still flushes; lashes take the same light from near and from afar
-- hair at rest stays as it was combed, swings behind a turning head, keeps its length, stays out of the head, follows soft flesh and wind, hangs closer when wet, and comes to rest
+- hair at rest stays as it was combed, swings behind a turning head, keeps its length, stays out of the head, follows soft flesh and wind, hangs closer when wet, and comes to rest; it stays beside the face when the head bows and shakes, and smooth when walking, also with uneven pictures of 50 to 100 ms
 
 Time for a million pixels of skin at tone 0.35, three lights, a shadow and 4 samples at the edges, on an Intel UHD 620:
 
@@ -157,7 +159,7 @@ Time for a million pixels of skin at tone 0.35, three lights, a shadow and 4 sam
 - Water that darkens the skin (0.2 in `underWater`) and the matt part of hair were set by eye, not measured.
 - Nails must be marked in the mesh; there is no finder for them, so Sam has none.
 - `offset` works out the normals on the processor.
-- Hair does not touch other hair, nor clothes that are not part of the character, nor hands. Only the guides are kept out of the body: a single strand can still cut through a cheek. Ends that a shoulder holds up may bristle for a moment.
+- Hair does not touch other hair, nor clothes that are not part of the character, nor hands. Only the guides are kept out of the body; a single strand can still cut through a shoulder. Ends that a shoulder holds up may bristle for a moment.
 - Lashes throw no shadow, and lids do not follow the eyes.
 - Freckles, moles, scars, beards and make-up are left to a colour map of your own.
 
