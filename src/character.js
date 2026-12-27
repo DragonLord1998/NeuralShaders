@@ -294,7 +294,9 @@ export async function createCharacter(device, options, mesh) {
       }
     return out;
   };
-  const homes = interleave(home, homeNormals, new Float32Array(6 * n));
+  const homes = interleave(home, homeNormals, new Float32Array(6 * n)),
+    moved = new Float32Array(3 * n),
+    movedNormals = new Float32Array(3 * n);
   const eyeballs = [];
   for (const p of parts)
     if (p.kind === 'eyes') {
@@ -517,10 +519,12 @@ export async function createCharacter(device, options, mesh) {
       measure(matrices);
       strands?.pose(matrices);
     },
-    // n x 3 metres, added before the bones move the points; null: none
-    offset(by) {
-      const x = by ? home.map((v, i) => v + by[i]) : home;
-      device.queue.writeBuffer(buffers.at, 0, interleave(x, by ? remake(x) : homeNormals, now));
+    // by: n x 3 metres, added before the bones move the points; null: none. normals: of the points with by added, n x 3, if you have them already,
+    // for example from normalMaker in a worker; else they are worked out here
+    offset(by, normals) {
+      if (by) for (let i = 0; i < 3 * n; i++) moved[i] = home[i] + by[i];
+      const x = by ? moved : home;
+      device.queue.writeBuffer(buffers.at, 0, interleave(x, by ? normals || remake(x, movedNormals) : homeNormals, now));
       for (const p of parts) if (p.lashes) device.queue.writeBuffer(p.memory[0], 0, p.lashes.at(x, p.line));
       strands?.moves?.offset(by);
     },

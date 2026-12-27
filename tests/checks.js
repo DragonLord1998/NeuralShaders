@@ -343,7 +343,23 @@ export async function run(print) {
   check(measured(aside, (x) => x < -0.5).n === 0 && measured(aside, (x) => x > 0.5).n > 1000, 'a bone carries the skin along');
   body.pose(Float32Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0));
   body.offset(mesh.points.map((v) => 0.1 * v));
-  check(measured(await see({})).n > 1.15 * dryAll.n, 'and an offset moves its points');
+  const swollen = measured(await see({}));
+  check(swollen.n > 1.15 * dryAll.n, 'and an offset moves its points');
+  const ready = kit.normalMaker(mesh)(mesh.points.map((v) => 1.1 * v));
+  body.offset(
+    mesh.points.map((v) => 0.1 * v),
+    ready,
+  );
+  const given = measured(await see({}));
+  body.offset(
+    mesh.points.map((v) => 0.1 * v),
+    ready.map((v) => -v),
+  );
+  const inward = measured(await see({}));
+  check(
+    given.n === swollen.n && Math.abs(given.light / swollen.light - 1) < 1e-3 && inward.light < 0.8 * given.light,
+    `normals that are given along are taken as they are: brightness ${f(given.light)} as before (${f(swollen.light)}), ${f(inward.light)} when they point inwards`,
+  );
   body.offset(null);
 
   // a map of one's own: left half grey (nothing changes), right half darker

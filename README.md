@@ -163,7 +163,7 @@ To move the hair of Alex, 440 guides with 14,000 strands, takes 1.5 ms on the sa
 - Drops run along gravity on the body as it stands, but do not flow together, drip off, or soak into cloth.
 - Water that darkens the skin (0.2 in `underWater`) and the matt part of hair were set by eye, not measured.
 - Nails must be marked in the mesh; there is no finder for them, so Sam has none.
-- `offset` works out the normals on the processor.
+- `offset(points)` works out the normals on the processor. For soft bodies that move all the time do that in a worker, with `normalMaker(mesh)(points of the mesh + offset)`, and give them along: `offset(points, normals)`.
 - Hair does not touch other hair, nor clothes that are not part of the character, nor hands. Furniture is boxes only, the eight nearest, and a pillow has the shape of its box. Only the guides are kept out of the body; a single strand can still cut through a shoulder. Ends that a shoulder holds up may bristle for a moment.
 - Lashes throw no shadow, and lids do not follow the eyes.
 - Freckles, moles, scars, beards and make-up are left to a colour map of your own.

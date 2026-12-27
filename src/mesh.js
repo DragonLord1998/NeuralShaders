@@ -43,7 +43,7 @@ export function normalMaker({ points, faces }) {
     }
     for (let i = 0; i < to.length; i++) {
       const o = 3 * to[i],
-        l = 1 / (Math.hypot(sum[o], sum[o + 1], sum[o + 2]) || 1);
+        l = 1 / (Math.sqrt(sum[o] ** 2 + sum[o + 1] ** 2 + sum[o + 2] ** 2) || 1);
       out[3 * i] = sum[o] * l;
       out[3 * i + 1] = sum[o + 1] * l;
       out[3 * i + 2] = sum[o + 2] * l;
