@@ -1,7 +1,8 @@
 // A round head with long hair, made from numbers, to test hair that moves. The head is a ball of `round` metres around 0.
+// Hair leaves a gap from -12 to 67 degrees, plus `turn` (radians), to the left of +z.
 import { ball } from '../demo/shapes.js';
 
-export function wig({ round = 0.09, guides = 80, guidePoints = 16, count = 3000, points = 24, long = 0.25 } = {}) {
+export function wig({ round = 0.09, guides = 80, guidePoints = 16, count = 3000, points = 24, long = 0.25, turn = 0 } = {}) {
   let s = 11;
   const chance = () => {
     s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
@@ -16,7 +17,7 @@ export function wig({ round = 0.09, guides = 80, guidePoints = 16, count = 3000,
         down = Math.max(0, gone - (Math.PI / 2 - b) * r);
       return [r * Math.sin(turn) * Math.sin(a), r * Math.cos(turn) - down, r * Math.sin(turn) * Math.cos(a)];
     }).flat();
-  const place = () => [0.7 + (chance() * 2 - 0.45) * Math.PI * 0.78 + Math.PI / 2, Math.acos(1 - 0.85 * chance())];
+  const place = () => [turn + 0.7 + (chance() * 2 - 0.45) * Math.PI * 0.78 + Math.PI / 2, Math.acos(1 - 0.85 * chance())];
   const roots = Array.from({ length: guides }, place),
     led = Array.from({ length: count }, place);
   const lines = roots.map(([a, b]) => strand(a, b, long, guidePoints, 0.006));

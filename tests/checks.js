@@ -503,14 +503,14 @@ export async function run(print) {
   const head = await kit.createCharacter(device, { ...OPTIONS, shadow: 512 }, wig()),
     combed = wig().hair,
     G = combed.guides.length / 3 / 16;
-  const swing = async (seconds, pose, dt = 1 / 60) => {
+  const swing = async (seconds, pose, dt = 1 / 60, who = head) => {
     for (let t = 0; t < seconds - 1e-6; t += dt) {
       const e = device.createCommandEncoder();
-      head.pose(pose ? pose(t + dt) : IDLE);
-      head.prepare(e, { ...frameOf({ high: 0.8, far: 2 }), dt });
+      who.pose(pose ? pose(t + dt) : IDLE);
+      who.prepare(e, { ...frameOf({ high: 0.8, far: 2 }), dt });
       device.queue.submit([e.finish()]);
     }
-    return readBack(head.hair.moves.memory[5]);
+    return readBack(who.hair.moves.memory[5]);
   };
   const at = (g, i) => [g[8 * i], g[8 * i + 1], g[8 * i + 2]],
     lengthsOff = (g) => {
@@ -593,7 +593,84 @@ export async function run(print) {
   head.values({ wind: [0, 0, 0] });
   const worn = measured(await picture([head], { ...frameOf({ high: 0.5, far: 2 }), dt: 0 }));
   check(worn.n > 5000 && !worn.wrong, `and it is drawn with the head: ${worn.n} pixels`);
+  // Walking at 1.3 m/s, seen in even and in long, uneven pictures: straight hair stays straight. The bend is that of all pieces of a guide together.
+  const walk = (t) => {
+    const to = [0.02 * Math.sin(6.3 * t), 0.02 * Math.sin(12.6 * t), 1.3 * t];
+    return about(0.12 * Math.sin(6.3 * t)).map((v, i) => (i % 4 < 3 ? v : to[i >> 2]));
+  };
+  const bent = (place) => {
+      const angle = (g, k) => {
+        const [a, b, c] = [k - 1, k, k + 1].map((j) => place(16 * g + j)),
+          u = b.map((v, i) => v - a[i]),
+          w = c.map((v, i) => v - b[i]);
+        return (
+          (Math.acos(Math.min(1, Math.max(-1, (u[0] * w[0] + u[1] * w[1] + u[2] * w[2]) / Math.hypot(...u) / Math.hypot(...w)))) * 180) / Math.PI
+        );
+      };
+      return Array.from({ length: G }, (_, g) => Array.from({ length: 14 }, (_, k) => angle(g, k + 1)).reduce((a, b) => a + b, 0));
+    },
+    asCombed = bent((i) => Array.from(combed.guides.subarray(3 * i, 3 * i + 3))),
+    more = [];
+  for (const lengths of [[1 / 60], [0.05, 0.1, 0.07, 0.095, 0.055, 0.085, 0.1, 0.06]]) {
+    head.values({ wet: 0 });
+    await swing(3);
+    let t = 0,
+      sum = 0,
+      many = 0;
+    for (let k = 0; t < 5; k++) {
+      const dt = lengths[k % lengths.length];
+      t += dt;
+      const now = await swing(dt, () => walk(t), dt);
+      if (t < 0.5 || (lengths.length < 2 && k % 5)) continue;
+      const all = bent((i) => at(now, i)).map((v, g) => v - asCombed[g]);
+      sum += all.reduce((a, b) => a + b, 0) / G;
+      many++;
+    }
+    more.push(sum / many);
+  }
+  check(
+    more.every((v) => v < 30),
+    `hair stays smooth when walking: ${f(more[0], 0)} degrees more bend along a whole guide than combed at 60 pictures a second, ${f(more[1], 0)} with uneven pictures of 50 to 100 ms`,
+  );
   head.destroy();
+  // A head that bows and then shakes, once without a face and once with one: how much further strands come over the face than they were combed.
+  const step = (a, b, v) => ((u) => u * u * (3 - 2 * u))(Math.min(1, Math.max(0, (v - a) / (b - a)))),
+    before = { at: [0, 0, 0.07], apart: 0.056 },
+    zone = (y) => 0.92 * before.apart * step(-2.7, -1.1, y / before.apart) * (1 - step(-0.35, 0.35, y / before.apart));
+  const furthest = [];
+  for (const face of [undefined, before]) {
+    const made = wig({ turn: -0.48 }); // the gap in front of the face
+    Object.assign(made.hair, { face, stiffness: 0.1 });
+    const who = await kit.createCharacter(device, { ...OPTIONS, shadow: 512 }, made),
+      seen = [];
+    for (const [seconds, pose] of [
+      [0.6, (t) => about(1.5 * t, 'x')],
+      [1.5, () => about(0.9, 'x')],
+      [0.6, (t) => about(0.9 - 1.5 * t, 'x')],
+      [0.3, (t) => about(0.7 * Math.sin(9 * t))],
+      [0.3, (t) => about(0.7 * Math.sin(9 * (t + 0.3)))],
+      [2, null],
+    ]) {
+      await swing(seconds, pose, 1 / 60, who);
+      const m = pose ? pose(seconds) : IDLE,
+        now = await readBack(who.hair.moves.memory[9]);
+      for (let i = 0; i < who.hair.moves.hung * made.hair.points; i++) {
+        // only as many as are drawn are moved
+        const p = now.subarray(4 * i, 4 * i + 3),
+          l = [0, 1, 2].map((a) => m[a] * p[0] + m[4 + a] * p[1] + m[8 + a] * p[2]),
+          own = made.hair.at.subarray(3 * i, 3 * i + 3);
+        if (l[2] < 0.043 || !zone(l[1])) continue;
+        const into = own[2] >= 0.042 ? Math.max(0, zone(own[1]) - Math.abs(own[0])) : 0;
+        seen.push(Math.max(0, zone(l[1]) - Math.abs(l[0]) - into));
+      }
+    }
+    furthest.push(seen.reduce((a, b) => Math.max(a, b), 0));
+    who.destroy();
+  }
+  check(
+    furthest[0] > 0.02 && furthest[1] < 0.008,
+    `hair stays beside the face when the head bows and shakes: strands come ${f(1000 * furthest[1], 1)} mm further over it than they were combed, against ${f(1000 * furthest[0], 1)} mm`,
+  );
   const flat = {
     points: Float32Array.of(-0.05, -0.05, 0, 0.05, -0.05, 0, 0.05, 0.05, 0, -0.05, 0.05, 0),
     faces: Uint32Array.of(0, 1, 2, 0, 2, 3),

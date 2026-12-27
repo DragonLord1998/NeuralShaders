@@ -9,6 +9,8 @@ const STEP = 1 / 120, // seconds; the same numbers as in the shader
   CALM = 0.32;
 const ABOVE = 0.0035, // metres between guides and skin, unless combed closer
   FREE = 0.025; // metres from the root in which the root alone holds a strand
+const LONGEST = 0.125; // seconds that one picture may move the hair on
+const EVEN = 0.12; // seconds over which the speed of the head is evened out
 const SOAKS = 1.2; // seconds that water takes to go through the hair
 const EVERY = 4, // one guide in so many looks for skin in each picture
   TOGETHER = 16;
@@ -59,6 +61,7 @@ function together(list, x) {
 
 export class HairMoves {
   /* given: { count, points, at, guides, guidePoints, ledBy, share, stiffness, bone }, as createHair has it, and
+       face: { at, apart }: the middle between the eyes and how far they are apart, in the pose of the mesh, looking along +z: hair keeps beside it
        open: for every point of every strand; stops: as stopsOf gives them, with bones and weights (count x 4 each); bones: a buffer with the matrices, if somebody
        else fills one. strands: where the points of the strands go. */
   static async create(device, given, strands) {
@@ -81,6 +84,12 @@ export class HairMoves {
       for (let a = 0; a < 3; a++) it.way[3 * i + a] = d[a] / l;
       it.gap[i] = it.reach[i] < FREE ? -1 : gapAt(x, i, stops);
     }
+    const face = (it.face = given.face ? [...given.face.at, given.face.apart] : [0, 0, 0, 0]);
+    const beside = face[3] ? sidesOf(face) : () => [1, 0];
+    it.side = Array.from({ length: G }, (_, g) => {
+      const [side, into] = beside(x, g * K, K);
+      return side * (1 + into);
+    });
     it.rest = new Float32Array(16 * n);
     const strandRest = new Float32Array(4 * given.count * given.points);
     for (let i = 0; i < given.count * given.points; i++)
@@ -89,7 +98,8 @@ export class HairMoves {
     for (let s = 0; s < given.count; s++) {
       const [a, b, c] = given.ledBy.subarray(3 * s, 3 * s + 3),
         [u, v, w] = Array.from(given.share.slice(3 * s, 3 * s + 3), (f) => Math.round(f * 65535));
-      ties.set([a | (b << 16), c, u | (v << 16), w], 4 * s);
+      const [side, into] = beside(given.at, s * given.points, given.points);
+      ties.set([a | (b << 16), (c | (side > 0 ? 1 << 16 : 0) | (Math.ceil(into * 1e5) << 17)) >>> 0, u | (v << 16), w], 4 * s);
     }
     const stopRest = new ArrayBuffer(64 * Math.max(1, stops.count)),
       f = new Float32Array(stopRest),
@@ -113,7 +123,7 @@ export class HairMoves {
     it.ownBones = !given.bones;
     const most = Math.max(0, it.bone, ...stops.bones) + 1;
     it.memory = [
-      device.createBuffer({ size: 176, usage: U.UNIFORM | U.COPY_DST }),
+      device.createBuffer({ size: 224, usage: U.UNIFORM | U.COPY_DST }),
       given.bones ||
         filled(
           device,
@@ -149,7 +159,12 @@ export class HairMoves {
         }),
       ),
     );
-    Object.assign(it, { debt: 0, quiet: 0, turn: 0, first: true, hung: 0, wet: 0, soaked: 0, wind: [0, 0, 0], time: 0 });
+    it.middle = [0, 1, 2].map((a) => {
+      let all = 0; // of the roots
+      for (let g = 0; g < G; g++) all += x[3 * g * K + a] / G;
+      return all;
+    });
+    Object.assign(it, { debt: 0, since: 0, speed: [0, 0, 0], quiet: 0, turn: 0, first: true, hung: 0, wet: 0, soaked: 0, wind: [0, 0, 0], time: 0 });
     it.stiffen(given.stiffness ?? 0.3);
     return it;
   }
@@ -178,7 +193,7 @@ export class HairMoves {
           b = last ? o : o + 3,
           lie = [0, 1, 2].map((c) => way[a + c] + way[b + c]),
           l = 1 / (Math.hypot(...lie) || 1);
-        rest.set([x[o], x[o + 1], x[o + 2], long[i], ...lie.map((v) => v * l), spring, ...style, gap[i], ...tug, 0], 16 * i);
+        rest.set([x[o], x[o + 1], x[o + 2], long[i], ...lie.map((v) => v * l), spring, ...style, gap[i], ...tug, this.side[g]], 16 * i);
         pull = along * less;
       }
     }
@@ -221,7 +236,8 @@ export class HairMoves {
   move(encoder, dt, strands, times) {
     const { device, passes, memory, G, K } = this;
     this.time += dt;
-    this.debt = Math.min(this.debt + Math.max(0, dt), 0.06);
+    this.since += Math.max(0, dt);
+    this.debt = Math.min(this.debt + Math.max(0, dt), LONGEST);
     let rounds = Math.floor(this.debt / STEP + 1e-6);
     this.debt -= rounds * STEP;
     if (this.first) {
@@ -238,8 +254,17 @@ export class HairMoves {
     const moving = rounds > 0 && this.quiet < 4.2,
       more = strands > this.hung;
     if (!moving && !more) return false;
-    const every = this.first ? 1 : EVERY,
-      numbers = new ArrayBuffer(176),
+    // How far the head went. Pictures come unevenly, and so do the poses: somebody who walks evenly seems to stop and leap. Hair would feel each jolt, so it only
+    // feels the evened speed; the rest of the way the hair is taken along as it is.
+    const carried = (m) =>
+        [0, 1, 2].map((a) => m[4 * a] * this.middle[0] + m[4 * a + 1] * this.middle[1] + m[4 * a + 2] * this.middle[2] + m[4 * a + 3]),
+      from = carried(this.first ? this.now : this.before),
+      way = carried(this.now).map((v, a) => v - from[a]);
+    if (this.first) this.speed = [0, 0, 0];
+    else if (moving) this.speed = this.speed.map((v, a) => v + (way[a] / this.since - v) * (1 - Math.exp(-this.since / EVEN)));
+    const jolt = way.map((v, a) => v - this.speed[a] * rounds * STEP);
+    const every = this.first || rounds > 8 ? 1 : rounds > 4 ? 2 : EVERY, // in a long picture more changes
+      numbers = new ArrayBuffer(224),
       f = new Float32Array(numbers),
       u = new Uint32Array(numbers);
     f.set(this.now, 0);
@@ -247,6 +272,9 @@ export class HairMoves {
     f.set([...this.wind, this.time, ...turnOf(this.now)], 24);
     u.set([G, this.stops.count, rounds, this.first ? 1 : 0, strands, this.along, this.turn++ % every, every], 32);
     f.set([this.wet, Math.min(1, Math.max(0, this.quiet / 2 - 1))], 40);
+    f.set(this.face, 44);
+    f.set(way, 48);
+    f.set(jolt, 52);
     device.queue.writeBuffer(memory[0], 0, numbers);
     const pass = encoder.beginComputePass({ label: 'hair', timestampWrites: times });
     const run = (name, many) => {
@@ -262,6 +290,7 @@ export class HairMoves {
       run('bend', (G * this.along) / 64);
       this.before.set(this.now);
       this.first = false;
+      this.since = 0;
     }
     run('hang', (strands * this.along) / 64);
     pass.end();
@@ -272,6 +301,25 @@ export class HairMoves {
   destroy() {
     this.memory.forEach((b, k) => k !== 9 && (k !== 1 || this.ownBones) && b.destroy());
   }
+}
+
+// On which side of the face a strand hangs (-1 or 1), and how deep it was combed into the zone in front of the face (metres), at the eyes: what was combed
+// over cheek and mouth falls beside them all the same. The zone is that of faceWide().
+function sidesOf([mx, my, mz, d]) {
+  const step = (a, b, v) => ((u) => u * u * (3 - 2 * u))(Math.min(1, Math.max(0, (v - a) / (b - a)))),
+    wide = (h) => 0.92 * d * step(-2.7, -1.1, h) * (1 - step(-0.35, 0.35, h));
+  return (x, first, many) => {
+    let all = 0;
+    for (let i = first + (many >> 1); i < first + many; i++) all += x[3 * i] - mx;
+    const side = all < 0 ? -1 : 1;
+    let into = 0;
+    for (let i = first; i < first + many; i++) {
+      const h = (x[3 * i + 1] - my) / d,
+        w = x[3 * i + 2] - mz >= -0.5 * d && h > -0.6 ? wide(h) : 0;
+      if (w > 0) into = Math.max(into, w - side * (x[3 * i] - mx));
+    }
+    return [side, Math.min(0.3, into)];
+  };
 }
 
 // The turn (quaternion) in three rows of 3 x 4.
