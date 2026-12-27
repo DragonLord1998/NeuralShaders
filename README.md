@@ -233,6 +233,8 @@ To move the hair of Alex, 440 guides with 14,000 strands, takes 1.5 ms on the sa
 
 A character is drawn in two rounds: first only its depth, then its colour, so that skin behind hair and strands behind strands cost no light. Alex with hair, 1600 x 1112 with four samples, on the same card at 1000 MHz: 35 ms instead of 50 for head and shoulders, 18 instead of 25 for the upper half, 10 instead of 13 for the whole body, without the shadow map (the middle of 14 pictures, taken in turns).
 
+Clothes are drawn in the same two rounds. A skirt of silk that fills the picture takes 14 ms instead of 20 that way, on the same card, because its inside costs no light.
+
 Dry hair near by is lit at the points of its strands only, and the picture reads the light between them: 28 ms instead of 36 for head and shoulders, on the same card in the same way. From further away that wins nothing, and on wet hair the finest glints got lost, so there light is worked out for every point of the picture.
 
 ## What is still open

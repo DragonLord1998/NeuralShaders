@@ -39,10 +39,13 @@ export const fabricCode =
   /* wgsl */ `
 struct Cloth { colour: vec4f, more: vec4f }   // linear colour, roughness; fuzz, metres between threads, how silky
 @group(1) @binding(0) var<uniform> cloth: Cloth;
-struct Out { @builtin(position) clip: vec4f, @location(0) at: vec3f, @location(1) normal: vec3f, @location(2) home: vec3f, @location(3) homeNormal: vec3f, @location(4) wet: f32 }
+struct Out { @builtin(position) @invariant clip: vec4f, @location(0) at: vec3f, @location(1) normal: vec3f, @location(2) home: vec3f, @location(3) homeNormal: vec3f, @location(4) wet: f32 }
 @vertex fn body(@location(0) at: vec3f, @location(1) normal: vec3f, @location(2) home: vec3f, @location(3) homeNormal: vec3f, @location(4) wet: f32) -> Out {
   return Out(scene.view * vec4f(at, 1), at, normal, home, homeNormal, wet);
 }
+// The depth is settled first, so that the inside of a skirt and one garment under another cost no light.
+@vertex fn bodyLies(@location(0) at: vec3f) -> @builtin(position) @invariant vec4f { return scene.view * vec4f(at, 1); }
+@fragment fn lies() {}
 fn lamp(l: vec4f, colour: vec4f, shown: f32) -> Light { return Light(l.xyz, colour.rgb, shown); }
 @fragment fn clothShown(i: Out) -> @location(0) vec4f {
   let r = silky(fabricReady(FabricSurface(normalize(i.normal), normalize(scene.eye.xyz - i.at), i.home, normalize(i.homeNormal), dpdx(i.at), dpdy(i.at), dpdx(i.home), dpdy(i.home),
@@ -103,7 +106,7 @@ export async function createFabric(device, options, mesh) {
     };
   });
   const [code, castModule] = await Promise.all([shader(device, fabricCode, 'fabric'), shader(device, castCode, 'shadow of the fabric')]);
-  const [pipe, castPipe] = await Promise.all([
+  const [pipe, deepPipe, castPipe] = await Promise.all([
     device.createRenderPipelineAsync({
       layout: device.createPipelineLayout({ bindGroupLayouts: [stage.layout, layout] }),
       vertex: {
@@ -112,6 +115,13 @@ export async function createFabric(device, options, mesh) {
         buffers: [pair(0, 1), pair(2, 3), { arrayStride: 4, attributes: [{ shaderLocation: 4, format: 'float32', offset: 0 }] }],
       },
       fragment: { module: code, entryPoint: 'clothShown', targets: [{ format }] },
+      multisample: { count: samples },
+      depthStencil: { format: depth, depthWriteEnabled: false, depthCompare: 'equal' },
+    }),
+    device.createRenderPipelineAsync({
+      layout: device.createPipelineLayout({ bindGroupLayouts: [stage.layout] }),
+      vertex: { module: code, entryPoint: 'bodyLies', buffers: [{ ...pair(0, 1), attributes: pair(0, 1).attributes.slice(0, 1) }] },
+      fragment: { module: code, entryPoint: 'lies', targets: [{ format, writeMask: 0 }] },
       multisample: { count: samples },
       depthStencil: { format: depth, depthWriteEnabled: true, depthCompare: 'less' },
     }),
@@ -167,10 +177,12 @@ export async function createFabric(device, options, mesh) {
       pass.drawIndexed(faces.length);
     },
     draw(pass) {
-      pass.setPipeline(pipe);
+      pass.setPipeline(deepPipe);
       pass.setBindGroup(0, stage.group);
       from.forEach((b, i) => feed(pass, i, b));
       pass.setIndexBuffer(buffers.faces, 'uint32');
+      for (const p of parts) pass.drawIndexed(p.count, 1, p.from);
+      pass.setPipeline(pipe);
       for (const p of parts) {
         pass.setBindGroup(1, p.group);
         pass.drawIndexed(p.count, 1, p.from);

@@ -1039,6 +1039,35 @@ export async function run(print) {
     parts: [['linen', '#8899aa', 0, 2]],
   };
   const cloth = await kit.createFabric(device, OPTIONS, flat);
+  {
+    // red cloth close behind white cloth, whichever is drawn first; and faces that belong to no part leave no hole
+    const two = (order) => ({
+      points: Float32Array.of(
+        ...flat.points,
+        ...flat.points.map((v, i) => (i % 3 === 2 ? -0.004 : v)),
+        ...flat.points.map((v, i) => (i % 3 === 2 ? 0.01 : v)),
+      ),
+      faces: Uint32Array.from([0, 4, 8].flatMap((first) => [...flat.faces].map((i) => i + first))),
+      parts: order.map((k) => ['linen', ['#ffffff', '#ff0000'][k], 2 * k, 2 * k + 2]),
+    });
+    const seen = [];
+    for (const order of [
+      [0, 1],
+      [1, 0],
+    ]) {
+      const pair = await kit.createFabric(device, OPTIONS, two(order));
+      seen.push(await picture([pair], frameOf({ high: 0.12 })));
+      pair.destroy();
+    }
+    const white = await kit.createFabric(device, OPTIONS, { ...flat, parts: [['linen', '#ffffff', 0, 2]] });
+    const alone = await picture([white], frameOf({ high: 0.12 }));
+    white.destroy();
+    const red = (pic) => pic.reduce((n, v, i) => n + (i % 4 === 0 && v > 1.2 * pic[i + 1] + 0.02), 0);
+    check(
+      changed(seen[0], seen[1]) === 0 && red(seen[0]) === 0 && measured(seen[0]).n === measured(alone).n,
+      `cloth behind cloth is not seen, whichever is drawn first (${changed(seen[0], seen[1])} pixels, ${red(seen[0])} red), and what belongs to no part covers nothing (${measured(seen[0]).n} pixels of ${measured(alone).n})`,
+    );
+  }
   const dryCloth = measured(await picture([cloth], frameOf({ high: 0.12 })));
   cloth.values({ wet: 1 });
   const wetCloth = measured(await picture([cloth], frameOf({ high: 0.12 })));
