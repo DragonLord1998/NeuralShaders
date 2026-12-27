@@ -130,13 +130,15 @@ const AT = { arrayStride: 24, attributes: [attribute(0, 'float32x3'), attribute(
 
 // What a part is made of, told by its name.
 const kindOf = (name, only) =>
-  /lash|brow/i.test(name)
-    ? 'fabric'
-    : /eye(?!lid)|cornea|iris|sclera/i.test(name)
-      ? 'eyes'
-      : only || /skin|body|face|head|arm|hand|leg|foot|ear|lip|nail/i.test(name)
-        ? 'skin'
-        : 'fabric';
+  /lash/i.test(name)
+    ? 'lashes'
+    : /brow/i.test(name)
+      ? 'fabric'
+      : /eye(?!lid)|cornea|iris|sclera/i.test(name)
+        ? 'eyes'
+        : only || /skin|body|face|head|arm|hand|leg|foot|ear|lip|nail/i.test(name)
+          ? 'skin'
+          : 'fabric';
 
 // A picture on the graphics card: from an image (ImageBitmap, canvas), from { bytes, type } as a file holds it, or a GPUTexture as it is. Without one: `plain`, everywhere.
 async function pictureTexture(device, given, plain) {
