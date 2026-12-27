@@ -116,6 +116,10 @@ let colour = skinAround(ready) + skinLit(ready, Light(toLamp, lampColour, shown)
 
 No maps are needed: pores, lines and blotches come from a small tile that is made from numbers when the page starts, drops and goosebumps are worked out in the shader. A picture in the file is used if there is one. A colour map of your own on top of it, for freckles or make-up, goes into `options.tint` of `createCharacter`, or into `tint` of the surface.
 
+## From a web page, while it runs
+
+Everything here is also at `https://dragonlord1998.github.io/NeuralShaders/`, as it lies in this folder, a minute after every change. A page can load it from there without a copy or a build: `import { createCharacter } from 'https://dragonlord1998.github.io/NeuralShaders/src/index.js'`. `browser.json` says what there is to load. [NeuralStudio](https://github.com/DragonLord1998/NeuralStudio) takes its parts that way.
+
 ## How light spreads in skin
 
 `train/walk.py` lets light walk at random through curved sheets of skin, from flat to a fingertip and from an eyelid to a thigh, with measured coefficients. That gives the exact answer for 31 colours of light, slowly. A network with four inputs (angle, roundness, thickness, blood) and two hidden layers of 16 learns it. On 40,000 samples of skin that it was not trained on:

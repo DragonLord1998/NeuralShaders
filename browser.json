@@ -1,0 +1,8 @@
+{
+  "name": "NeuralShaders",
+  "interface": 1,
+  "modules": {
+    "all": "src/index.js",
+    "mesh": "src/mesh.js"
+  }
+}
