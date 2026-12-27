@@ -533,6 +533,7 @@ canvas.addEventListener(
 );
 const closer = (by) => (cam.far = Math.max(shown.view.cam.far * 0.12, Math.min(shown.view.cam.far * 6, cam.far * by)));
 
+const BESIDE = { touch: 22, pen: 14, mouse: 6 }; // pixels: so far beside the skin still counts, for a finger more than for a mouse
 // Pressed skin turns pale under the finger and a little beyond.
 function press(e) {
   if (!shown?.meshes.length) return;
@@ -544,7 +545,7 @@ function press(e) {
     y = (1 - ((e.clientY - box.top) / box.height) * 2) * t;
   const way = unit(look.right.map((r, i) => r * x + look.up[i] * y - look.away[i]));
   shown.meshes.forEach((_, k) => {
-    const hit = shown.parts[k].pick(look.eye, way);
+    const hit = shown.parts[k].pick(look.eye, way, { beside: ((BESIDE[e.pointerType] || 0) * 2 * t) / box.height });
     if (!hit) return;
     const { at } = hit,
       x = shown.parts[k].points(),

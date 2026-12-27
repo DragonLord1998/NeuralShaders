@@ -81,6 +81,7 @@ The time comes from `frame.dt`. Without a call they stay open. If the eyes have 
 #### Touch
 
 - `character.pick(eye, way)` tells where a ray meets the character: `{ at, far, bone }`, or `null`. `way` has length 1, `bone` is a number as `pose` counts them.
+- `character.pick(eye, way, { beside, shown })` also counts a ray that goes past the character, up to `beside` metres for each metre away, and gives the place that looks closest to it. Fingers are thick: 22 pixels are about right for them, 10 for a mouse, and with `high` metres in the picture one metre away that is `beside = pixels * high / canvas.clientHeight`. `shown({ at, far })` returns false if something else stands before that place; then the next best one is tried. A ray that meets the character gives the same as without.
 - `character.places()` tells where the bones begin that the file names in its roles, `{ head: [x, y, z], ... }`; `places({ hand: 'left_hand' })` or `places({ hand: 10 })` asks for others.
 - `character.points()` gives all points as they are now, with the bones and the offset.
 
@@ -190,6 +191,7 @@ This opens a real Chrome without a window; to use one that is installed already:
 - lids cover the eyes of Alex, Sam and a face of numbers when they are closed, leave an open face as it was, and go along when the eyes look up or down; blinks and sleep take the time they should; a ray meets the closed lid in front of the eye; bones may come in another order
 - a character file is read with its picture, marks and hair, and with its shape file, but not with that of another; the shape files in this repo belong to the characters as they are now
 - the shade of hair and of a loose net makes skin darker, not redder, and lies evenly on the neck of Alex
+- a ray that passes beside the ball or beside Alex finds the skin next to it, and the next place if that one is hidden
 - the picture of a character keeps its colours and still flushes; lashes take the same light from near and from afar
 - hair at rest stays as it was combed, swings behind a turning head, keeps its length, stays out of the head, follows soft flesh and wind, hangs closer when wet, and comes to rest; it stays beside the face when the head bows and shakes, smooth when walking, also with uneven pictures of 50 to 100 ms, and on top of a pillow
 

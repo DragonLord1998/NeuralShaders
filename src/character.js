@@ -17,7 +17,7 @@ import { skinTileTexture } from './tile.js';
 import { normalMaker, piecesOf, shapeOf } from './mesh.js';
 import { bodyOf, partsOf } from './parts.js';
 import { Blink, lidsOf } from './lids.js';
-import { placesOf, pointsOf, rayMeets } from './touch.js';
+import { placesOf, pointsOf, rayComesNear } from './touch.js';
 import { createHair } from './hair.js';
 import { stopsOf } from './hair_moves.js';
 import { thicknessOf } from './hair_shape.js';
@@ -543,9 +543,10 @@ export async function createCharacter(device, options, given) {
     points() {
       return (skinNow ||= pointsOf(offBy ? moved : home, hang, skeleton));
     },
-    // Where a ray meets the character: { at, far, bone }, the bone by its number as pose() gets them, or null
-    pick(eye, way) {
-      const hit = rayMeets(character.points(), faces, hang, eye, way);
+    // Where a ray meets the character: { at, far, bone }, the bone by its number as pose() gets them, or null.
+    // beside: so far past it still counts, in metres for each metre away; shown({ at, far }): false if something else stands before that place
+    pick(eye, way, { beside = 0, shown } = {}) {
+      const hit = rayComesNear(character.points(), faces, hang, eye, way, beside, shown);
       if (!hit) return null;
       const bone = lids && hit.bone >= told ? lids.head : hit.bone;
       return { ...hit, bone: from ? from[bone] : bone };

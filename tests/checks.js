@@ -534,6 +534,15 @@ export async function run(print) {
     onEye.bone === 2 && onLid.bone === 1 && Math.abs(onEye.far - 0.988) < 2e-4 && onEye.far - onLid.far > 2e-4,
     `a finger meets the eye ${f(1000 * (1 - onEye.far), 1)} mm from its middle and the closed lid at ${f(1000 * (1 - onLid.far), 1)} mm; one belongs to the eye, the other to the head`,
   );
+  const past = [
+      [0.2, 0, 1],
+      [0, 0, -1],
+    ],
+    besideFace = someone.pick(...past, { beside: 0.3 });
+  check(
+    someone.pick(...past) === null && besideFace.bone === 1 && besideFace.at[0] > 0.04 && besideFace.at[0] < 0.2,
+    `a finger beside the face counts if that is wished: ${f(1000 * (0.2 - besideFace.at[0]), 0)} mm off`,
+  );
   // bones in another order than in the file, and by their names
   const shifted = Float32Array.of(...[1, 0, 0, 0.03, 0, 1, 0, 0, 0, 0, 1, 0], ...[1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]);
   someone.order(['head', 'neck']);
