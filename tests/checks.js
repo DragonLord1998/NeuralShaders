@@ -717,6 +717,27 @@ export async function run(print) {
   lock.look({ dark: 6 });
   lock.values({ wet: 0 });
   check(measured(await picture([lock], lockFrame())).light < 0.6 * dryHair.light, 'more pigment makes it darker');
+  {
+    // near and dry, light is worked out at the points of the strands; it has to look as if it were worked out at every point of the picture
+    lock.look({ dark: 1.6 });
+    const atPoints = lock.light,
+      both = async (wet, high) => {
+        lock.values({ wet });
+        const pictures = [];
+        for (const light of [atPoints, () => {}]) {
+          lock.light = light;
+          pictures.push(await picture([lock], frameOf({ high, far: 1.2 })));
+        }
+        lock.light = atPoints;
+        const [a, b] = pictures;
+        return { off: measured(a).light / measured(b).light - 1, mean: a.reduce((sum, v, i) => sum + Math.abs(v - b[i]), 0) / a.length };
+      },
+      [near, wet, away] = [await both(0, 0.04), await both(1, 0.04), await both(0, 0.32)];
+    check(
+      near.mean > 0 && near.mean < 0.02 && Math.abs(near.off) < 0.03 && wet.mean === 0 && away.mean === 0,
+      `light at the points of the strands, for dry hair near by: ${f(100 * near.off, 1)} % brighter, ${f(near.mean, 4)} from pixel to pixel; wet or from afar at every point of the picture`,
+    );
+  }
   lock.destroy();
 
   // a tone and a colour of hair that were tried on can be taken off again

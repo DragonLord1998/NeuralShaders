@@ -656,6 +656,7 @@ export async function createCharacter(device, options, given) {
         pointsOf((offBy ? moved : home).subarray(3 * i, 3 * i + 3), hang.subarray(8 * i, 8 * i + 8), skeleton),
       );
       stage.prepare(encoder, frame, middle, size, character.cast);
+      strands?.light(encoder, frame);
     },
     // draws its shape into a shadow map, its own or that of another part. matrix: from the room to that map, 16 numbers, or { matrix } as NeuralHome gives it
     cast(pass, matrix) {

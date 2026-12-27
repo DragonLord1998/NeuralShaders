@@ -29,14 +29,14 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
 export class Stage {
   constructor(device, { format, shadow = 2048 }) {
-    const { VERTEX: V, FRAGMENT: F } = GPUShaderStage;
+    const { VERTEX: V, FRAGMENT: F, COMPUTE: C } = GPUShaderStage;
     this.device = device;
     this.linear = /float$/.test(format); // the picture still goes through the eyes of somebody else
     this.layout = device.createBindGroupLayout({
       entries: [
-        { binding: 0, visibility: V | F, buffer: {} },
-        { binding: 1, visibility: F, texture: { sampleType: 'depth' } },
-        { binding: 2, visibility: F, sampler: { type: 'comparison' } },
+        { binding: 0, visibility: V | F | C, buffer: {} },
+        { binding: 1, visibility: F | C, texture: { sampleType: 'depth' } },
+        { binding: 2, visibility: F | C, sampler: { type: 'comparison' } },
       ],
     });
     this.castLayout = device.createBindGroupLayout({
