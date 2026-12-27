@@ -3,6 +3,7 @@ export { common } from './common.wgsl.js';
 export { room, roomBindings } from './room.wgsl.js';
 export { skinColour } from './skin_colour.wgsl.js';
 export { lightSpread } from './light_spread.wgsl.js';
+export { lightSpreadLooked, spreadTable } from './spread_table.js';
 export { moisture } from './moisture.wgsl.js';
 export { skin } from './skin.wgsl.js';
 export { eye } from './eye.wgsl.js';

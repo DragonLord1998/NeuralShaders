@@ -7,7 +7,7 @@
 //   character.draw(pass, frame);        // into a pass that is open already
 import { DEPTH, Stage, colourOf, filled, hexOf, linear, sceneCode, shader } from './stage.js';
 import { skinColour, skinColourOf } from './skin_colour.wgsl.js';
-import { lightSpread } from './light_spread.wgsl.js';
+import { lightSpreadLooked, spreadTable } from './spread_table.js';
 import { moisture } from './moisture.wgsl.js';
 import { skin } from './skin.wgsl.js';
 import { eye } from './eye.wgsl.js';
@@ -27,7 +27,7 @@ import { Drips } from './drips.js';
 export const characterCode =
   sceneCode +
   skinColour +
-  lightSpread +
+  lightSpreadLooked +
   moisture +
   /* wgsl */ `
 struct Look { skin: vec4f, iris: vec4f, eyes: vec4f, scalp: vec4f }   // tone, oil, pores, learned; colour, pupil; veins, tears; what hair leaves of the colour of the skin it grows from
@@ -37,6 +37,7 @@ struct Part { colour: vec4f, more: vec4f, paint: vec4f }   // of fabric: colour,
 @group(1) @binding(2) var grain: texture_2d<f32>;
 @group(1) @binding(3) var grainSampler: sampler;
 @group(1) @binding(4) var tintMap: texture_2d<f32>;             // of the skin, if there is one
+@group(1) @binding(5) var spreadTable: texture_3d<f32>;         // how light spreads in skin
 @group(2) @binding(0) var<uniform> part: Part;
 @group(2) @binding(1) var picture: texture_2d<f32>;             // of the colour of this part, or plain white
 ` +
@@ -419,7 +420,8 @@ export async function createCharacter(device, options, given) {
     bones: filled(device, skeleton, U.STORAGE),
     look: device.createBuffer({ size: 64, usage: U.UNIFORM | U.COPY_DST }),
   };
-  const grain = skinTileTexture(device);
+  const grain = skinTileTexture(device),
+    spread = await spreadTable(device);
   const own = device.createBindGroupLayout({
     entries: [
       { binding: 0, visibility: F, buffer: {} },
@@ -427,6 +429,7 @@ export async function createCharacter(device, options, given) {
       { binding: 2, visibility: F, texture: {} },
       { binding: 3, visibility: F, sampler: {} },
       { binding: 4, visibility: F, texture: {} },
+      { binding: 5, visibility: F, texture: { viewDimension: '3d' } },
     ],
   });
   const partLayout = device.createBindGroupLayout({
@@ -450,6 +453,7 @@ export async function createCharacter(device, options, given) {
         addressModeV: 'repeat',
       }),
       tint.texture.createView(),
+      spread.createView(),
     ].map((resource, binding) => ({ binding, resource })),
   });
   for (const p of parts)
@@ -715,6 +719,7 @@ export async function createCharacter(device, options, given) {
       drips.destroy();
       stage.destroy();
       grain.destroy();
+      spread.destroy();
       for (const t of textures) if (t.own) t.texture.destroy();
       for (const b of Object.values(buffers)) b.destroy();
       for (const p of parts) for (const b of [p.uniform, ...(p.memory || [])]) b?.destroy();

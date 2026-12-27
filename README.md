@@ -142,6 +142,7 @@ Hair was combed as it is in the file, and that is how it comes to rest. Four sec
 | `skin.wgsl.js` | `SkinSurface` in, light out: `skinReady`, `skinLit` for each lamp, `skinAround` for light from everywhere |
 | `skin_colour.wgsl.js` | `skinColour(melanin, blood)` |
 | `light_spread.wgsl.js` | `spreadLearned` (the network) and `spreadCheap` |
+| `spread_table.js` | `spreadTable(device)` works the network out once and lays it down in a small table; `lightSpreadLooked` is `light_spread.wgsl.js` with `spreadLearned` read from there |
 | `moisture.wgsl.js` | beads, running drops, film of water, goosebumps |
 | `eye.wgsl.js`, `hair.wgsl.js`, `fabric.wgsl.js` | the same pattern: surface, ready, lit, around |
 | `hair_moves.wgsl.js` | six compute passes that move hair; `hair_moves.js` runs them |
@@ -188,7 +189,7 @@ Everything here is also at `https://dragonlord1998.github.io/NeuralShaders/`, as
 
 1 is what flat, thick skin sends back under full light. The exact calculation is noisy itself, by about 0.01 between its points.
 
-So the network is better where skin is thin, as in ears, nostrils and fingers: a quarter of the error of the best cheap way over all. On thick skin that is lit from the front it is no better than a pre-integrated table. It costs 5.5 ns more for each pixel and light than `spreadCheap` on an Intel UHD 620, which makes dry skin take 40 instead of 24 ms for a million pixels under three lights. Where that is too much, `look({ learned: false })` or `spreadCheap` leaves it out.
+So the network is better where skin is thin, as in ears, nostrils and fingers: a quarter of the error of the best cheap way over all. On thick skin that is lit from the front it is no better than a pre-integrated table. Worked out for each pixel and light it makes dry skin take 40 ms instead of the 24 of `spreadCheap`, for a million pixels under three lights on an Intel UHD 620. So a character works it out only once, at the start, and reads it from a table of 1.3 MB: then it takes no longer than `spreadCheap`, and pictures of face, ear and hand differ by 2 of 255 at most. `look({ learned: false })` still leaves it out.
 
 ```sh
 pip install -r train/requirements.txt    # numpy and scipy; torch only to learn anew
@@ -223,15 +224,15 @@ This opens a real Chrome without a window; to use one that is installed already:
 
 Time for a million pixels of skin at tone 0.35, three lights, a shadow and 4 samples at the edges, on an Intel UHD 620:
 
-| Dry, `spreadCheap` | Dry, network | Goosebumps | Sweat | Wet |
-| --- | --- | --- | --- | --- |
-| 24 ms | 40 ms | 49 ms | 75 ms | 75 ms |
+| Dry, `spreadCheap` | Dry, network from its table | Goosebumps | Sweat | Wet | Wet, water runs |
+| --- | --- | --- | --- | --- | --- |
+| 24 ms | 24 ms | 32 ms | 59 ms | 59 ms | 63 ms |
 
 From the request for the file until Alex can be drawn it takes 2.9 s with a shape file and 4.3 s without, for Sam 0.9 and 1.7 s, on the same laptop beside other programs.
 
 To move the hair of Alex, 440 guides with 14,000 strands, takes 1.5 ms on the same card at 60 pictures a second, 1.8 ms at 30, and 1.0 ms when 5,000 strands are left from afar. Below 15 pictures a second it takes longer, which was not measured.
 
-A character is drawn in two rounds: first only its depth, then its colour, so that skin behind hair and strands behind strands cost no light. Alex with hair, 1600 x 1112 with four samples, on the same card at 1000 MHz: 35 ms instead of 50 for head and shoulders, 18 instead of 25 for the upper half, 10 instead of 13 for the whole body, without the shadow map (the middle of 14 pictures, taken in turns).
+A character is drawn in two rounds: first only its depth, then its colour, so that skin behind hair and strands behind strands cost no light. Alex with hair, 1600 x 1112 with four samples, on the same card at 1000 MHz: 35 ms instead of 50 for head and shoulders, 18 instead of 25 for the upper half, 10 instead of 13 for the whole body, without the shadow map (the middle of 14 pictures, taken in turns). With all that is described here it is 21, 14 and 8 ms by now.
 
 Clothes are drawn in the same two rounds. A skirt of silk that fills the picture takes 14 ms instead of 20 that way, on the same card, because its inside costs no light.
 
@@ -240,7 +241,7 @@ Dry hair near by is lit at the points of its strands only, and the picture reads
 ## What is still open
 
 - Measured and looked at on one graphics card only (Intel UHD 620, Chrome 161 on Linux). Colours follow measured coefficients, but were not compared with photographs of skin.
-- Sweat and water take twice the time of dry skin. A phone will want fewer lights or `learned: false`.
+- Sweat and water take more than twice the time of dry skin. A phone will want fewer lights.
 - Drops run along gravity on the body as it stands, but do not flow together or soak into cloth. Those that fall vanish at the floor, and fall through whatever is in their way.
 - Water that darkens the skin (0.2 in `underWater`) and the matt part of hair were set by eye, not measured.
 - Nails must be marked in the mesh; there is no finder for them, so Sam has none.

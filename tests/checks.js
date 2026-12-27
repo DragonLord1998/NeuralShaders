@@ -237,6 +237,27 @@ export async function run(print) {
   );
   const worst = Math.max(...wanted.spread.map((r, i) => Math.max(...[0, 1, 2].map((k) => Math.abs(r[4 + k] - spreadGot[4 * i + k])))));
   check(worst < 0.002, `the network on the card gives what it gives in Python: ${wanted.spread.length} samples, off by ${f(worst, 5)} at most`);
+  // the table of it that a character reads, at places between those that are in it
+  const table = await kit.spreadTable(device),
+    any = Float32Array.from({ length: 4 * 6000 }, (_, k) => {
+      const v = (Math.imul(k + 1, 2654435761) >>> 0) / 4294967296;
+      return [2 * v - 1, 700 * v * v, 0.0006 + 0.02 * v * v, 2 * v - 1][k % 4];
+    }),
+    off = await compute(
+      `${COMPUTE}@group(0) @binding(2) var spreadTable: texture_3d<f32>; @group(0) @binding(3) var grainSampler: sampler;
+        ${kit.lightSpreadLooked}@compute @workgroup_size(1) fn go(@builtin(global_invocation_id) i: vec3u) { let g = given[i.x]; made[i.x] = vec4f(abs(spreadLearned(g.x, g.y, g.z, g.w) - spreadNetwork(g.x, g.y, g.z, g.w)), 0); }`,
+      any,
+      any.length,
+      [
+        { binding: 2, resource: table.createView() },
+        { binding: 3, resource: device.createSampler({ magFilter: 'linear', minFilter: 'linear' }) },
+      ],
+    );
+  table.destroy();
+  check(
+    Math.max(...off) < 0.015,
+    `and a table of it at any place between: off by ${f(Math.max(...off), 5)} at most, ${f(off.reduce((sum, v) => sum + v, 0) / off.length / 0.75, 5)} as a rule`,
+  );
   const colourGot = await compute(
     `${COMPUTE}${skinColour}@compute @workgroup_size(1) fn go(@builtin(global_invocation_id) i: vec3u) { made[i.x] = vec4f(skinColour(given[i.x].x, given[i.x].y), 1); }`,
     Float32Array.from(wanted.colour.flatMap((r) => [r[0], r[1], 0, 0])),
