@@ -65,10 +65,10 @@ export class Stage {
     this.castGroup = device.createBindGroup({ layout: this.castLayout, entries: [{ binding: 0, resource: { buffer: this.casts, size: 64 } }] });
   }
 
-  // Before anything is drawn into a shadow map: from where the light looks.
-  castFrom(pass, matrix) {
+  // Before anything is drawn into a shadow map: from where the light looks, 16 numbers or { matrix }.
+  castFrom(pass, given) {
     const slot = this.turn++ % 16;
-    this.device.queue.writeBuffer(this.casts, slot * 256, matrix);
+    this.device.queue.writeBuffer(this.casts, slot * 256, Float32Array.from(given.matrix || given));
     pass.setBindGroup(0, this.castGroup, [slot * 256]);
   }
 

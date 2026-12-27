@@ -1,0 +1,139 @@
+// Eyelids, without a browser: do they cover the eyes when they are closed, stay out of the eyeballs on the way, and leave an open face as it was? For a
+// face made from numbers, and for the example characters if NeuralCharacterEngine lies beside this folder. npm test runs it.
+import { existsSync, readFileSync } from 'node:fs';
+import { readCharacter } from '../src/glb.js';
+import { Blink, lidsOf } from '../src/lids.js';
+import { pointsOf, rayMeets } from '../src/touch.js';
+import { face } from './face.js';
+
+let ok = true;
+const check = (good, text) => {
+  ok &&= !!good;
+  console.log(`${good ? 'ok  ' : 'FAIL'} ${text}`);
+};
+
+const whole = (n) => Float32Array.from({ length: 12 * n }, (_, i) => (i % 12 === 0 || i % 12 === 5 || i % 12 === 10 ? 1 : 0));
+const hangOf = ({ bones, weights }) => {
+  const out = new Uint16Array(2 * bones.length);
+  for (let i = 0; i < bones.length; i += 4) {
+    out.set(bones.subarray(i, i + 4), 2 * i);
+    out.set(
+      weights.subarray(i, i + 4).map((w) => Math.round(65535 * w)),
+      2 * i + 4,
+    );
+  }
+  return out;
+};
+
+function test(name, mesh) {
+  const before = [mesh.weights, mesh.bones].map((v) => v.slice()),
+    lids = lidsOf(mesh);
+  if (!lids) return check(false, `${name}: no lids`);
+  const { joints, weights } = lids.mesh,
+    hang = hangOf(lids.mesh),
+    at = (closed) => {
+      const m = whole(joints.length);
+      lids.turn(m, closed);
+      return pointsOf(mesh.points, hang, m);
+    };
+  const skin = Uint32Array.from(mesh.parts.filter(([p]) => !/eye|lash|brow/i.test(p)).flatMap(([, a, b]) => [...mesh.faces.subarray(3 * a, 3 * b)])),
+    balls = [
+      ...new Set(
+        mesh.parts.filter(([p]) => /eye/i.test(p) && !/lash|brow|lid/i.test(p)).flatMap(([, a, b]) => [...mesh.faces.subarray(3 * a, 3 * b)]),
+      ),
+    ];
+  // from how many of these directions, all of them in the opening or close to it, does one see an eyeball with no skin in front of it?
+  const open = (x) =>
+    lids.eyes.map(({ c }) => {
+      const far = balls.map((i) => Math.hypot(...c.map((v, k) => mesh.points[3 * i + k] - v))).filter((r) => r < 0.02),
+        ball = far.sort((a, b) => a - b)[far.length >> 1],
+        near = skin.filter((_, k) => {
+          const f = 3 * Math.floor(k / 3);
+          return [0, 1, 2].some((q) => Math.hypot(...c.map((v, a) => x[3 * skin[f + q] + a] - v)) < 0.03);
+        });
+      let free = 0;
+      for (let s = -0.5; s <= 0.501; s += 0.1)
+        for (let a = -0.3; a <= 0.301; a += 0.05) {
+          const way = [Math.sin(s), Math.cos(s) * Math.sin(a), Math.cos(s) * Math.cos(a)],
+            hit = rayMeets(
+              x,
+              near,
+              hang,
+              c.map((v, k) => v + 0.04 * way[k]),
+              way.map((v) => -v),
+            );
+          if (!hit || 0.04 - hit.far < ball) free++;
+        }
+      return free;
+    });
+  const now = at(0),
+    off = now.reduce((most, v, i) => Math.max(most, Math.abs(v - mesh.points[i])), 0),
+    [wide, half, shut] = [0, 0.5, 1].map((c) => open(at(c)));
+  check(
+    off < 5e-5 && joints.length === mesh.joints.length + 6 && lids.mesh.places.length === 3 * joints.length,
+    `${name}: open eyes leave the face as it was (${(1000 * off).toFixed(3)} mm)`,
+  );
+  check(
+    wide.every((v) => v > 20) && half.every((v, k) => v < wide[k]) && shut.every((v) => v === 0),
+    `${name}: the eyeballs are free in ${wide.join(' and ')} directions, half way in ${half.join(' and ')}, closed in ${shut.join(' and ')}`,
+  );
+  let sum = 0;
+  for (let i = 0; i < weights.length; i += 4) sum = Math.max(sum, Math.abs(1 - weights[i] - weights[i + 1] - weights[i + 2] - weights[i + 3]));
+  check(
+    sum < 1e-4 && before.every((v, k) => v.every((w, i) => w === [mesh.weights, mesh.bones][k][i])),
+    `${name}: the weights are still 1 in all, and the mesh that was given is untouched`,
+  );
+}
+test('a face of numbers', face());
+for (const name of ['alex', 'sam']) {
+  const file = new URL(`../../NeuralCharacterEngine/examples/${name}.glb`, import.meta.url);
+  if (!existsSync(file)) {
+    console.log(`skip ${name}: NeuralCharacterEngine is not beside this folder`);
+    continue;
+  }
+  const { buffer, byteOffset, length } = readFileSync(file);
+  test(name, readCharacter(buffer.slice(byteOffset, byteOffset + length)));
+}
+const own = face();
+check(!lidsOf({ ...own, joints: ['neck', 'eyelid_upper_l'] }), 'a face whose lids have bones of their own is left alone');
+check(!lidsOf({ ...own, parts: [['skin', 0, own.faces.length / 3]] }), 'and one without eyes, too');
+
+// ---- when they close ----
+const run = (blink, seconds, dt = 1 / 60) => Array.from({ length: Math.round(seconds / dt) }, () => blink.step(dt));
+const steps = (list) => list.slice(1).reduce((most, v, i) => Math.max(most, Math.abs(v - list[i])), 0);
+const plain = new Blink(() => 0.5);
+check(
+  run(plain, 20).every((v) => v === 0),
+  'eyes stay open and still, if nothing else is asked for',
+);
+plain.set({ blink: true });
+const minute = run(plain, 60),
+  times = minute.flatMap((v, i) => (v > 0 && !minute[i - 1] ? [i / 60] : [])),
+  longest =
+    Math.max(
+      ...minute
+        .join()
+        .split(/(?:^|,)0(?=,|$)/)
+        .map((part) => part.split(',').filter((v) => v).length),
+    ) / 60;
+check(
+  times.length > 12 && times.length < 20 && Math.max(...minute) === 1 && longest < 0.32,
+  `they blink ${times.length} times in a minute, each time shut for a moment, ${longest.toFixed(2)} s at most`,
+);
+plain.set({ closed: 1 });
+const falls = run(plain, 3),
+  sleeps = run(plain, 30);
+plain.set({ closed: 0 });
+const wakes = run(plain, 1);
+check(
+  falls.findIndex((v) => v === 1) > 120 && steps(falls) < 0.02 && sleeps.every((v) => v === 1) && wakes[41] < 0.01 && wakes.at(-1) === 0,
+  'they fall shut in two seconds, stay so, and open in 0.7 s',
+);
+plain.set({ closed: 0.4 });
+const tired = run(plain, 30);
+plain.set({ closed: 0.7, within: 0 });
+check(
+  Math.min(...tired.slice(200)) > 0.399 && Math.max(...tired.slice(200)) === 1 && Math.abs(plain.step(0) - 0.7) < 1e-9,
+  'half closed they still blink, and with `within: 0` they are where they should be at once',
+);
+process.exit(ok ? 0 : 1);

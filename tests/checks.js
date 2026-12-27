@@ -2,6 +2,7 @@
 import * as kit from '../src/index.js';
 import { ball, ear, finger } from '../demo/shapes.js';
 import { wig } from './wig.js';
+import { face } from './face.js';
 
 const SIZE = 384;
 let device;
@@ -486,6 +487,58 @@ export async function run(print) {
   lashed.destroy();
   without.destroy();
 
+  // eyes that close: then their colour cannot be seen any more
+  const someone = await kit.createCharacter(device, OPTIONS, face()),
+    seeEyes = async (given, dt = 0.016) => {
+      someone.eyes(given);
+      const pictures = [];
+      for (const iris of [
+        [0.9, 0.1, 0.1],
+        [0.1, 0.9, 0.1],
+      ]) {
+        someone.look({ iris });
+        pictures.push(await picture([someone], { ...frameOf({ high: 0.12 }), dt }));
+        dt = 0; // the lids are in the same place in both
+      }
+      return changed(...pictures);
+    };
+  const open = await seeEyes({}),
+    ahead = [
+      [0.031, 0, 1],
+      [0, 0, -1],
+    ],
+    onEye = someone.pick(...ahead),
+    falling = await seeEyes({ closed: 1 }, 1),
+    closed = await seeEyes({ closed: 1, within: 0 }),
+    onLid = someone.pick(...ahead),
+    awake = await seeEyes({ closed: 0, within: 0 });
+  check(
+    open > 500 && falling < open && falling > 0 && closed === 0 && awake === open,
+    `lids close over the eyes: their colour shows in ${open} pixels, on the way in ${falling}, closed in ${closed}, open again in ${awake}`,
+  );
+  check(
+    onEye.bone === 1 && onLid.bone === 1 && Math.abs(onEye.far - 0.988) < 2e-4 && onEye.far - onLid.far > 2e-4,
+    `a finger meets the eye ${f(1000 * (1 - onEye.far), 1)} mm from its middle and the closed lid at ${f(1000 * (1 - onLid.far), 1)} mm, both on the head`,
+  );
+  // bones in another order than in the file, and by their names
+  const shifted = Float32Array.of(...[1, 0, 0, 0.03, 0, 1, 0, 0, 0, 0, 1, 0], ...[1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]);
+  someone.order(['head', 'neck']);
+  someone.pose(shifted);
+  const named = someone.places(),
+    counted = someone.places({ it: 0, that: 1, none: 7 });
+  someone.order(['neck']);
+  someone.pose(shifted);
+  const along = someone.places().head;
+  check(
+    Math.abs(named.head[0] - 0.03) < 1e-6 &&
+      named.neck[0] === 0 &&
+      `${[counted.it, counted.that]}` === `${[named.head, named.neck]}` &&
+      !counted.none,
+    'bones may come in another order, and are found by their names',
+  );
+  check(Math.abs(along[0] - 0.03) < 1e-6 && someone.pick(...ahead) === null, 'a bone that does not come at all goes along with the one it hangs on');
+  someone.destroy();
+
   // 5. light through an ear
   const sheet = await kit.createCharacter(device, OPTIONS, ear()),
     behind = { to: [0.1, 0.1, -1], around: [0, 0, 0] };
@@ -788,6 +841,9 @@ export async function run(print) {
     free = measured(await see2([body]), onSkin),
     under = measured(await see2([body, cloth], casters), onSkin);
   check(under.light < 0.6 * free.light, `cloth throws its shadow on skin: ${f(under.light)} against ${f(free.light)}`);
+  const wrapped = casters.map((cast) => (pass, matrix) => cast(pass, { matrix: Array.from(matrix) })),
+    same = await see2([body, cloth], wrapped);
+  check(changed(same, await see2([body, cloth], casters)) === 0, 'the matrix of a shadow map may also come as { matrix }, as NeuralHome gives it');
   // a large one behind it: the shadow of the ball falls to the lower left
   cloth.points(flat.points.map((v, i) => (i % 3 === 2 ? -0.06 : 1.6 * v)));
   const onCloth = (x, y) => Math.hypot(x + 0.71, y + 0.77) < 0.12,

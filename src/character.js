@@ -2,6 +2,7 @@
 //
 //   const character = await createCharacter(device, { format, depth, samples }, await loadCharacter('alex.glb'));
 //   character.pose(matrices); character.values({ blood: 0.3, sweat }); character.look({ tone: 0.4 });
+//   character.eyes({ blink: true });    // or closed: 0 to 1
 //   character.prepare(encoder, frame);  // before the picture: its shadow map
 //   character.draw(pass, frame);        // into a pass that is open already
 import { DEPTH, Stage, colourOf, filled, linear, sceneCode, shader } from './stage.js';
@@ -14,7 +15,9 @@ import { hair as hairShades } from './hair.wgsl.js';
 import { fabric } from './fabric.wgsl.js';
 import { skinTileTexture } from './tile.js';
 import { normalMaker, piecesOf, shapeOf } from './mesh.js';
-import { lashesOf } from './lashes.js';
+import { bodyOf, partsOf } from './parts.js';
+import { Blink, lidsOf } from './lids.js';
+import { placesOf, pointsOf, rayMeets } from './touch.js';
 import { createHair } from './hair.js';
 import { stopsOf } from './hair_moves.js';
 import { thicknessOf } from './hair_shape.js';
@@ -162,18 +165,6 @@ function growthOf({ count, points, at }) {
   };
 }
 
-// What a part is made of, told by its name.
-const kindOf = (name, only) =>
-  /lash/i.test(name)
-    ? 'lashes'
-    : /brow/i.test(name)
-      ? 'fabric'
-      : /eye(?!lid)|cornea|iris|sclera/i.test(name)
-        ? 'eyes'
-        : only || /skin|body|face|head|arm|hand|leg|foot|ear|lip|nail/i.test(name)
-          ? 'skin'
-          : 'fabric';
-
 // A picture on the graphics card: from an image (ImageBitmap, canvas), from { bytes, type } as a file holds it, or a GPUTexture as it is. Without one: `plain`, everywhere.
 async function pictureTexture(device, given, plain) {
   if (given instanceof GPUTexture) return { texture: given, image: null };
@@ -233,6 +224,7 @@ function toneOf(colour) {
   return best;
 }
 
+const cut = (list, from, many) => (list.subarray ? list.subarray(from, from + many) : list.slice(from, from + many));
 const OUTWARD = 0.087; // five degrees, from where an eye looks to the middle of its iris
 const LOOK = { tone: 0.35, oil: 0.35, pores: 1, learned: true, iris: [0.12, 0.17, 0.2], pupil: 0.4, veins: 0.1, tears: 0.6 };
 
@@ -246,30 +238,24 @@ const LOOK = { tone: 0.35, oil: 0.35, pores: 1, learned: true, iris: [0.12, 0.17
    options.kinds: {name: 'skin' | 'eyes' | 'fabric' | 'lashes'} where the name does not tell.
    options.tint: a map for freckles, make-up and the like, on top of everything: an image, or a GPUTexture of your own. It is multiplied with the colour of the
      skin; middle grey in light (188 of 255 in an image) changes nothing.
+   options.lids = false: leaves out the eyelids that a face without moving ones is given, see lids.js; then eyes() does nothing.
    Lashes let through what is behind them, so draw the room before the character. */
-export async function createCharacter(device, options, mesh) {
+export async function createCharacter(device, options, given) {
   const { format, depth = 'depth24plus', samples = 4, kinds = {} } = options,
-    n = mesh.points.length / 3,
+    n = given.points.length / 3,
     stage = new Stage(device, options);
   const { VERTEX: V, FRAGMENT: F } = GPUShaderStage,
     U = GPUBufferUsage;
-  const faces = Uint32Array.from(mesh.faces),
-    home = Float32Array.from(mesh.points),
+  const faces = Uint32Array.from(given.faces),
+    home = Float32Array.from(given.points),
+    lids = options.lids === false ? null : lidsOf({ ...given, points: home, faces, parts: given.parts || [] }),
+    mesh = lids?.mesh || given,
+    blink = new Blink(),
     remake = normalMaker({ points: home, faces }),
     homeNormals = mesh.normals?.length ? Float32Array.from(mesh.normals) : remake(home);
-  const parts = (mesh.parts?.length ? mesh.parts : [['skin', 0, faces.length / 3]]).map(([name, from, to]) => ({
-    name,
-    from: 3 * from,
-    count: 3 * (to - from),
-    kind: kinds[name] || kindOf(name, !(mesh.parts?.length > 1)),
-  }));
-  for (const p of parts)
-    if (p.kind === 'lashes') {
-      p.lashes = lashesOf({ points: home, faces }, p.from / 3, (p.from + p.count) / 3);
-      if (!p.lashes) p.kind = 'fabric'; // painted on a card, or whatever else
-    }
-  const solid = parts.filter((p) => p.kind !== 'lashes'),
-    body = solid.length < parts.length ? Uint32Array.from(solid.flatMap((p) => Array.from(faces.subarray(p.from, p.from + p.count)))) : faces;
+  const parts = partsOf({ points: home, faces, parts: mesh.parts }, kinds),
+    solid = parts.filter((p) => p.kind !== 'lashes'),
+    body = bodyOf({ faces }, parts);
   const shape = Float32Array.from(mesh.shape || shapeOf({ points: home, faces: body, normals: homeNormals })),
     marks = Float32Array.from(mesh.marks || new Float32Array(4 * n)),
     uv = Float32Array.from(mesh.uv?.length ? mesh.uv : new Float32Array(2 * n));
@@ -392,6 +378,12 @@ export async function createCharacter(device, options, mesh) {
     const means = readable.map((p) => meanColour(p.picture.image, { points: home, uv, faces }, marks, [p]));
     look.tone = toneOf([0, 1, 2].map((k) => means.reduce((sum, m) => sum + m[k] / means.length, 0)));
   }
+  // Three rows of four for each bone, as the file counts them, those of the lids at the end.
+  const skeleton = new Float32Array(12 * Math.max(bonesUsed, mesh.joints?.length || 0)),
+    told = lids ? lids.first : skeleton.length / 12; // so many come from pose()
+  for (let i = 0; i < skeleton.length; i += 12) skeleton[i] = skeleton[i + 5] = skeleton[i + 10] = 1;
+  let from = null, // for each bone of the file, which one of those that pose() is given; null: the same
+    closed = 0;
   const plain = skinColourOf(look.tone, 0).map((v) => 1 / v);
   const buffers = {
     at: filled(device, now, U.VERTEX),
@@ -403,7 +395,7 @@ export async function createCharacter(device, options, mesh) {
     uv: filled(device, uv, U.VERTEX),
     dents: filled(device, new Float32Array(3 * n), U.VERTEX),
     faces: filled(device, faces, U.INDEX),
-    bones: device.createBuffer({ size: Math.max(bonesUsed, mesh.joints?.length || 0) * 48, usage: U.STORAGE | U.COPY_DST }),
+    bones: filled(device, skeleton, U.STORAGE),
     look: device.createBuffer({ size: 64, usage: U.UNIFORM | U.COPY_DST }),
   };
   const grain = skinTileTexture(device);
@@ -501,7 +493,9 @@ export async function createCharacter(device, options, mesh) {
     strands = await createHair(device, { ...options, stage }, { thickness, face: faceOf(eyeballs), ...hair, stops, bones: buffers.bones });
   }
 
-  let pressed = { buffer: buffers.dents }; // where the dents are read from
+  let pressed = { buffer: buffers.dents }, // where the dents are read from
+    offBy = false, // is there an offset?
+    skinNow = null; // the points where they are now, once somebody has asked for them
   let shade = null;
   const scalpColour = () => {
     if (!strands) return [1, 1, 1];
@@ -515,18 +509,49 @@ export async function createCharacter(device, options, mesh) {
     tone: look.tone, // of the skin at first; with a picture the one it was painted in
     // J x 12 numbers, for each bone three rows of 3 x 4: from the mesh as it was made to the room
     pose(matrices) {
-      device.queue.writeBuffer(
-        buffers.bones,
-        0,
-        Float32Array.from(matrices.subarray ? matrices.subarray(0, buffers.bones.size / 4) : matrices.slice(0, buffers.bones.size / 4)),
-      );
-      measure(matrices);
-      strands?.pose(matrices);
+      if (from) from.forEach((j, k) => skeleton.set(cut(matrices, 12 * j, 12), 12 * k));
+      else skeleton.set(cut(matrices, 0, 12 * told));
+      lids?.turn(skeleton, closed);
+      skinNow = null;
+      device.queue.writeBuffer(buffers.bones, 0, skeleton);
+      measure(skeleton);
+      strands?.pose(skeleton.subarray(0, 12 * told)); // a blink does not wake it
+    },
+    // names: of the bones in the order in which pose() gets them, if that is not the one of the file. A bone that is not among them goes along with
+    // the one it hangs on. null: as in the file
+    order(names) {
+      const at = new Map(names?.map((name, j) => [name, j])),
+        find = (k) => (k < 0 || k === undefined ? 0 : (at.get(mesh.joints[k]) ?? find(mesh.up?.[k])));
+      from = names && mesh.joints ? Array.from({ length: told }, (_, k) => find(k)) : null;
+      if (from?.every((j, k) => j === k)) from = null;
+    },
+    // closed: 0 open to 1 shut; blink: true, and it blinks by itself every few seconds; within: seconds from open to shut. Without it eyes fall shut in
+    // 2.2 s and open in 0.7 s; 0: at once. What is not named stays. Time passes with frame.dt
+    eyes(given) {
+      blink.set(given);
+    },
+    // Where bones begin now, in the room: { head: [x, y, z], ... }. roles: { name: bone }, the bone by its name or by its number as pose() gets them;
+    // without it those that the file names
+    places(roles) {
+      return placesOf(mesh, skeleton, roles || mesh.extras?.neural_character?.roles || {}, from);
+    },
+    // The points where they are now, in the room, n x 3; worked out when it is asked for, 3 to 5 ms for Alex. Without dents
+    points() {
+      return (skinNow ||= pointsOf(offBy ? moved : home, hang, skeleton));
+    },
+    // Where a ray meets the character: { at, far, bone }, the bone by its number as pose() gets them, or null
+    pick(eye, way) {
+      const hit = rayMeets(character.points(), faces, hang, eye, way);
+      if (!hit) return null;
+      const bone = lids && hit.bone >= told ? lids.head : hit.bone;
+      return { ...hit, bone: from ? from[bone] : bone };
     },
     // by: n x 3 metres, added before the bones move the points; null: none. normals: of the points with by added, n x 3, if you have them already,
     // for example from normalMaker in a worker; else they are worked out here
     offset(by, normals) {
       if (by) for (let i = 0; i < 3 * n; i++) moved[i] = home[i] + by[i];
+      offBy = !!by;
+      skinNow = null;
       const x = by ? moved : home;
       device.queue.writeBuffer(buffers.at, 0, interleave(x, by ? normals || remake(x, movedNormals) : homeNormals, now));
       for (const p of parts) if (p.lashes) device.queue.writeBuffer(p.memory[0], 0, p.lashes.at(x, p.line));
@@ -592,10 +617,16 @@ export async function createCharacter(device, options, mesh) {
     },
     prepare(encoder, frame) {
       if (strands && strands.shade !== shade) character.look(); // it was dyed
+      const now = lids ? blink.step(frame.dt || 0) : 0;
+      if (now !== closed) {
+        lids.turn(skeleton, (closed = now));
+        device.queue.writeBuffer(buffers.bones, 48 * told, skeleton, 12 * told);
+        skinNow = null;
+      }
       strands?.ready(encoder, frame, (2 * size) / 2048);
       stage.prepare(encoder, frame, middle, size, character.cast);
     },
-    // draws its shape into a shadow map, its own or that of another part; matrix: from the room to that map
+    // draws its shape into a shadow map, its own or that of another part. matrix: from the room to that map, 16 numbers, or { matrix } as NeuralHome gives it
     cast(pass, matrix) {
       pass.setPipeline(castPipe);
       stage.castFrom(pass, matrix);
@@ -640,8 +671,6 @@ export async function createCharacter(device, options, mesh) {
     },
   };
   character.look();
-  const rest = new Float32Array((buffers.bones.size / 48) * 12);
-  for (let i = 0; i < rest.length; i += 12) rest[i] = rest[i + 5] = rest[i + 10] = 1;
-  character.pose(rest);
+  character.pose(skeleton.slice());
   return character;
 }
