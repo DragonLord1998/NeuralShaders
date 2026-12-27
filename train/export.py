@@ -96,6 +96,7 @@ def write():
     k = colour_fit()
     names = ("", " * m", " * m * m", " * m * m * m", " * b", " * b * b", " * b * b * b", " * m * b", " * m * b * b", " * sqrt(m)")
     lines = "\n    + ".join(vec(row) + n for row, n in zip(k, names))
+    numbers = ",\n  ".join("[" + ", ".join(f"{v:.5g}" for v in row) + "]" for row in k)
     (SRC / "skin_colour.wgsl.js").write_text(f"""// Written by train/export.py: do not change by hand.
 // The colour of skin, from what melanin and blood take out of white light. A fit to a random walk of light with measured coefficients, see train/optics.py.
 export const skinColour = /* wgsl */ `
@@ -105,6 +106,17 @@ fn skinColour(melanin: f32, blood: f32) -> vec3f {{
   return exp({lines});
 }}
 `;
+
+// The same outside of the shaders.
+const FIT = [
+  {numbers},
+];
+export function skinColourOf(melanin, blood) {{
+  const m = 2 ** (5 * (Math.min(1, Math.max(0, melanin)) - 1)),
+    b = Math.min(1, Math.max(-1, blood)),
+    of = [1, m, m * m, m ** 3, b, b * b, b ** 3, m * b, m * b * b, Math.sqrt(m)];
+  return [0, 1, 2].map((c) => Math.exp(of.reduce((sum, v, i) => sum + v * FIT[i][c], 0)));
+}}
 """)
     net = {n: np.array(v) for n, v in json.loads((HERE / "weights.json").read_text()).items()}
     p = cheap_fit()
