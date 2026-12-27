@@ -7,6 +7,7 @@ export { moisture } from './moisture.wgsl.js';
 export { skin } from './skin.wgsl.js';
 export { eye } from './eye.wgsl.js';
 export { hair, ribbons } from './hair.wgsl.js';
+export { hairMoves } from './hair_moves.wgsl.js';
 export { fabric } from './fabric.wgsl.js';
 export { skinTile, skinTileTexture } from './tile.js';
 export { normalMaker, shapeOf } from './mesh.js';

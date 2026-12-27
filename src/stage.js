@@ -51,8 +51,8 @@ export class Stage {
     this.mapView = this.map.createView();
     this.numbers = new Float32Array(64);
     this.uniform = device.createBuffer({ size: 256, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
-    // room for eight shadow maps in one picture: this part is drawn into those of others too
-    this.casts = device.createBuffer({ size: 8 * 256, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    // room for sixteen times into a shadow map in one picture: this part is drawn into those of others too
+    this.casts = device.createBuffer({ size: 16 * 256, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.turn = 0;
     this.group = device.createBindGroup({
       layout: this.layout,
@@ -67,7 +67,7 @@ export class Stage {
 
   // Before anything is drawn into a shadow map: from where the light looks.
   castFrom(pass, matrix) {
-    const slot = this.turn++ % 8;
+    const slot = this.turn++ % 16;
     this.device.queue.writeBuffer(this.casts, slot * 256, matrix);
     pass.setBindGroup(0, this.castGroup, [slot * 256]);
   }
@@ -94,7 +94,8 @@ export class Stage {
     u.set([...(light.colour || [1.7, 1.62, 1.5]), this.has ? 1 : 0], 40);
     // two more lamps go along with the one who looks, unless the frame names them: a cool one from the front, one from behind
     const [fill, back] = [light.fill, light.back];
-    u.set([...(fill ? unit(fill.to) : place(0.75, 0.2, 0.6)), 0, ...(fill?.colour || around.map((c, i) => c * [0.42, 0.5, 0.6][i])), 0], 44);
+    const pixel = 2 / Math.hypot(frame.view[1], frame.view[5], frame.view[9]) / (frame.height || 1000); // metres that a pixel covers one metre away
+    u.set([...(fill ? unit(fill.to) : place(0.75, 0.2, 0.6)), pixel, ...(fill?.colour || around.map((c, i) => c * [0.42, 0.5, 0.6][i])), 0], 44);
     u.set([...(back ? unit(back.to) : place(0.6, 0.5, -0.8)), 0, ...(back?.colour || around.map((c, i) => c * [1.3, 1.4, 1.5][i])), 0], 52);
     u.set([...around, this.linear ? 1 : 0], 60);
     this.device.queue.writeBuffer(this.uniform, 0, u);
@@ -116,11 +117,9 @@ export class Stage {
   }
 }
 
+export const linear = (v) => (v < 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 export const colourOf = (c) => {
   if (typeof c !== 'string') return c;
   const h = c.replace('#', '');
-  return [0, 2, 4].map((i) => {
-    const v = parseInt(h.slice(i, i + 2), 16) / 255;
-    return v < 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-  });
+  return [0, 2, 4].map((i) => linear(parseInt(h.slice(i, i + 2), 16) / 255));
 };

@@ -5,7 +5,7 @@ struct Scene {
   view: mat4x4f, shadow: mat4x4f,
   eye: vec4f,                       // w: seconds
   sun: vec4f, sunColour: vec4f,     // towards the light; sun.w: width of the lit field in metres; sunColour.w: 1 when there is a shadow map
-  fill: vec4f, fillColour: vec4f,
+  fill: vec4f, fillColour: vec4f,   // fill.w: metres that a pixel covers one metre away
   back: vec4f, backColour: vec4f,
   around: vec4f,                    // w: 1 leaves the colour linear, 0 makes it ready for the screen
 }

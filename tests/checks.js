@@ -1,6 +1,7 @@
 // The checks that need a graphics card. Every picture is measured in linear light, before it is made ready for the screen.
 import * as kit from '../src/index.js';
 import { ball, ear, finger } from '../demo/shapes.js';
+import { wig } from './wig.js';
 
 const SIZE = 384;
 let device;
@@ -126,6 +127,23 @@ function measured(pixels, where = () => true, size = SIZE) {
   };
 }
 
+async function readBack(buffer) {
+  const read = device.createBuffer({ size: buffer.size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }),
+    e = device.createCommandEncoder();
+  e.copyBufferToBuffer(buffer, 0, read, 0, buffer.size);
+  device.queue.submit([e.finish()]);
+  await read.mapAsync(GPUMapMode.READ);
+  const out = new Float32Array(read.getMappedRange().slice(0));
+  read.destroy();
+  return out;
+}
+const IDLE = Float32Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0);
+const about = (angle, axis = 'y') => {
+  const c = Math.cos(angle),
+    s = Math.sin(angle);
+  return Float32Array.from(axis === 'y' ? [c, 0, s, 0, 0, 1, 0, 0, -s, 0, c, 0] : [1, 0, 0, 0, 0, c, -s, 0, 0, s, c, 0]);
+};
+
 // ---- the checks ----
 export async function run(print) {
   const lines = [];
@@ -146,7 +164,7 @@ export async function run(print) {
   const f = (v, d = 3) => v.toFixed(d);
 
   // 1. each piece of shader code compiles with nothing but what its first lines name
-  const { common, skinColour, lightSpread, moisture, skin, eye, hair, ribbons, fabric, room, roomBindings } = kit;
+  const { common, skinColour, lightSpread, moisture, skin, eye, hair, ribbons, hairMoves, fabric, room, roomBindings } = kit;
   const plain = 'fn aroundSoft(n: vec3f) -> vec3f { return vec3f(1); }\nfn aroundMirror(r: vec3f, rough: f32) -> vec3f { return vec3f(1); }\n',
     grain = '@group(0) @binding(2) var grain: texture_2d<f32>;\n@group(0) @binding(3) var grainSampler: sampler;\n',
     forHair =
@@ -160,6 +178,7 @@ export async function run(print) {
     eye: common + plain + eye,
     hair: common + plain + hair,
     ribbons: common + forHair + ribbons,
+    hair_moves: hairMoves(16),
     fabric: common + plain + fabric,
     room: common + room + roomBindings,
   };
@@ -347,6 +366,86 @@ export async function run(print) {
   );
   painted.destroy();
 
+  // a picture of skin: at rest it shows as it was painted, and it still flushes, tans and has lips
+  const shades = ['rgb(214 160 130)', 'rgb(150 98 72)'],
+    photo = new OffscreenCanvas(64, 64),
+    brush = photo.getContext('2d');
+  shades.forEach((c, k) => {
+    brush.fillStyle = c;
+    brush.fillRect(32 * k, 0, 32, 64);
+  });
+  const bytes = new Uint8Array(await (await photo.convertToBlob({ type: 'image/png' })).arrayBuffer()),
+    portrait = await kit.createCharacter(device, OPTIONS, { ...mesh, uv, pictures: { skin: { bytes, type: 'image/png' } } });
+  const lamp = { to: [0, 0, 1], around: [0, 0, 0] },
+    seePhoto = async (values, look) => {
+      portrait.values({ ...rest, ...values });
+      portrait.look({ oil: 0, pores: 0, tone: portrait.tone, ...look });
+      const p = await picture([portrait], frameOf({ high: 0.07, light: lamp }));
+      return [(x) => x > -0.6 && x < -0.35, (x) => x > 0.35 && x < 0.6].map((w) => measured(p, (x, y) => w(x) && Math.abs(y) < 0.2).mean);
+    };
+  const asPainted = await seePhoto({}),
+    linear = (v) => ((v / 255 + 0.055) / 1.055) ** 2.4,
+    truth = [214, 160, 130].map((v, k) => linear(v) / linear([150, 98, 72][k]));
+  const drift = Math.max(...truth.map((t, k) => Math.abs(asPainted[0][k] / asPainted[1][k] / t - 1)));
+  check(
+    drift < 0.1,
+    `a picture of skin keeps its colours: light against dark half off by ${f(100 * drift, 1)} % at most; its tone was read as ${f(portrait.tone, 2)}`,
+  );
+  const hot = await seePhoto({ blood: 1 }),
+    dark = await seePhoto({}, { tone: Math.min(1, portrait.tone + 0.3) });
+  check(
+    hot[0][0] / hot[0][1] > 1.15 * (asPainted[0][0] / asPainted[0][1]) && dark[0][1] < 0.8 * asPainted[0][1],
+    `and still flushes (red to green ${f(hot[0][0] / hot[0][1], 2)} against ${f(asPainted[0][0] / asPainted[0][1], 2)}) and tans (${f(dark[0][1])} against ${f(asPainted[0][1])})`,
+  );
+  portrait.destroy();
+  const moistMarks = new Float32Array((4 * mesh.points.length) / 3).map((_, i) => (i % 4 === 2 ? 1 : 0)),
+    moist = await kit.createCharacter(device, OPTIONS, { ...mesh, marks: moistMarks });
+  moist.look({ tone: 0.35, oil: 0.4 });
+  const moistMost = measured(await picture([moist], frameOf({ high: 0.07 }))).most;
+  check(moistMost > 2 * dryAll.most, `what is marked as moist shines without water: ${f(moistMost, 2)} against ${f(dryAll.most, 2)}`);
+  moist.destroy();
+
+  // lashes: 24 thin tubes, 0.1 mm wide and 5 mm long, side by side, as part of a mesh
+  const tubes = { points: [], faces: [] };
+  for (let l = 0; l < 24; l++) {
+    const first = tubes.points.length / 3;
+    for (let r = 0; r < 4; r++)
+      for (let k = 0; k < 3; k++)
+        tubes.points.push((l - 11.5) * 0.001 + 0.00006 * Math.cos(k * 2.094), r * 0.00125, 0.00006 * Math.sin(k * 2.094) + 0.0004 * r * r);
+    tubes.points.push((l - 11.5) * 0.001, 0.005, 0.0064);
+    for (let r = 0; r < 3; r++)
+      for (let k = 0; k < 3; k++) {
+        const [a, b, c, d] = [3 * r + k, 3 * r + ((k + 1) % 3), 3 * r + 3 + k, 3 * r + 3 + ((k + 1) % 3)].map((i) => first + i);
+        tubes.faces.push(a, b, c, c, b, d);
+      }
+    for (let k = 0; k < 3; k++) tubes.faces.push(first + 9 + k, first + 9 + ((k + 1) % 3), first + 12);
+  }
+  const wall = { points: [-0.05, -0.05, -0.004, 0.05, -0.05, -0.004, 0.05, 0.05, -0.004, -0.05, 0.05, -0.004], faces: [0, 1, 2, 0, 2, 3] };
+  const lashMesh = {
+    points: Float32Array.from([...wall.points, ...tubes.points]),
+    faces: Uint32Array.from([...wall.faces, ...tubes.faces.map((i) => i + 4)]),
+    parts: [
+      ['skin', 0, 2],
+      ['lashes', 2, 2 + tubes.faces.length / 3],
+    ],
+    colours: { lashes: [0.02, 0.015, 0.012] },
+  };
+  const lashed = await kit.createCharacter(device, OPTIONS, lashMesh),
+    without = await kit.createCharacter(device, OPTIONS, { points: Float32Array.from(wall.points), faces: Uint32Array.from(wall.faces) });
+  // how much light they take from the wall behind them: the same from near and from afar
+  const veil = async (high) => {
+    const [a, b] = await Promise.all([lashed, without].map((c) => (c.look({ pores: 0, oil: 0 }), picture([c], frameOf({ high, light: lamp }))))),
+      here = (x, y) => Math.abs((x * high) / 2) < 0.0115 && (y * high) / 2 > 0.0004 && (y * high) / 2 < 0.0036;
+    return { less: 1 - measured(a, here).light / measured(b, here).light, wrong: measured(a).wrong };
+  };
+  const [near, far, further] = [await veil(0.03), await veil(0.09), await veil(0.2)];
+  check(
+    [near, far, further].every((v) => v.less > 0.05 && v.less < 0.13 && !v.wrong) && Math.abs(far.less / near.less - 1) < 0.2,
+    `lashes are fine lines that take the same light at every distance: ${[near, far, further].map((v) => f(100 * v.less, 1)).join(', ')} % (0.1 mm of every 1 mm)`,
+  );
+  lashed.destroy();
+  without.destroy();
+
   // 5. light through an ear
   const sheet = await kit.createCharacter(device, OPTIONS, ear()),
     behind = { to: [0.1, 0.1, -1], around: [0, 0, 0] };
@@ -399,6 +498,102 @@ export async function run(print) {
   lock.values({ wet: 0 });
   check(measured(await picture([lock], lockFrame())).light < 0.6 * dryHair.light, 'more pigment makes it darker');
   lock.destroy();
+
+  // hair that moves: long hair on a round head
+  const head = await kit.createCharacter(device, { ...OPTIONS, shadow: 512 }, wig()),
+    combed = wig().hair,
+    G = combed.guides.length / 3 / 16;
+  const swing = async (seconds, pose, dt = 1 / 60) => {
+    for (let t = 0; t < seconds - 1e-6; t += dt) {
+      const e = device.createCommandEncoder();
+      head.pose(pose ? pose(t + dt) : IDLE);
+      head.prepare(e, { ...frameOf({ high: 0.8, far: 2 }), dt });
+      device.queue.submit([e.finish()]);
+    }
+    return readBack(head.hair.moves.memory[5]);
+  };
+  const at = (g, i) => [g[8 * i], g[8 * i + 1], g[8 * i + 2]],
+    lengthsOff = (g) => {
+      let off = 0;
+      for (let i = 0; i < 16 * G; i++) {
+        if (i % 16 < 2) continue;
+        const now = Math.hypot(...at(g, i).map((v, a) => v - at(g, i - 1)[a])),
+          was = Math.hypot(...[0, 1, 2].map((a) => combed.guides[3 * i + a] - combed.guides[3 * i - 3 + a]));
+        off = Math.max(off, Math.abs(now / was - 1));
+      }
+      return off;
+    },
+    // how far the points are from where the head would carry them
+    apart = (g, m = IDLE) => {
+      let most = 0;
+      for (let i = 0; i < 16 * G; i++) {
+        const p = combed.guides.subarray(3 * i, 3 * i + 3);
+        most = Math.max(
+          most,
+          Math.hypot(...[0, 1, 2].map((a) => m[4 * a] * p[0] + m[4 * a + 1] * p[1] + m[4 * a + 2] * p[2] + m[4 * a + 3] - at(g, i)[a])),
+        );
+      }
+      return most;
+    },
+    deepest = (g) => {
+      let least = 1;
+      for (let i = 0; i < 16 * G; i++) if (i % 16 > 1) least = Math.min(least, Math.hypot(...at(g, i)));
+      return 0.09 - least;
+    };
+  const resting = await swing(3);
+  check(apart(resting) < 0.0005, `hair at rest stays as it was combed: ${f(1000 * apart(resting), 2)} mm off after 3 seconds`);
+  const turned = await swing(0.25, (t) => about(4 * t)),
+    swung = apart(turned, about(1));
+  check(swung > 0.03, `when the head turns it stays behind: by ${f(100 * swung, 1)} cm at most`);
+  let deep = deepest(turned),
+    stretched = lengthsOff(turned);
+  for (const [seconds, pose] of [
+    [0.5, (t) => about(1 - 3 * t)],
+    [0.4, (t) => about(-0.5 + 1.2 * Math.sin(8 * t))],
+    [0.8, () => about(1.1, 'x')],
+    [0.6, () => about(-0.5, 'x')],
+  ]) {
+    const g = await swing(seconds, pose);
+    deep = Math.max(deep, deepest(g));
+    stretched = Math.max(stretched, lengthsOff(g));
+  }
+  check(stretched < 0.002, `it does not stretch: ${f(100 * stretched, 3)} % at most, whatever the head does`);
+  check(deep < 0.002, `and does not go into the head: ${f(1000 * Math.max(0, deep), 1)} mm at most`);
+  const settled = await swing(6),
+    asleep = head.hair.moves.quiet > 4;
+  check(apart(settled) < 0.02 && asleep, `it comes to rest, ${f(1000 * apart(settled), 1)} mm from where it was at most, and then costs nothing`);
+  // strands go with their guides
+  const strandsNow = await readBack(head.hair.moves.memory[9]);
+  let shift = 0;
+  for (let i = 0; i < combed.at.length / 3 / 8; i++)
+    shift = Math.max(shift, Math.hypot(...[0, 1, 2].map((a) => strandsNow[4 * i + a] - combed.at[3 * i + a])));
+  check(shift < 0.03, `the strands hang on them: ${f(1000 * shift, 1)} mm from where they were at most`);
+  const outer = (g) => {
+    let wide = 0;
+    for (let k = 0; k < G; k++) wide += Math.hypot(at(g, 16 * k + 15)[0], at(g, 16 * k + 15)[2]) / G;
+    return wide;
+  };
+  // flesh that swells under it lifts it
+  const skinOf = ball(0.09).points;
+  head.offset(skinOf.map((v) => 0.1 * v));
+  const lifted = deepest(await swing(1.5));
+  check(lifted < -0.005, `flesh that swells by 9 mm lifts it: nothing of it is less than ${f(-1000 * lifted, 1)} mm above the old skin`);
+  head.offset(null);
+  await swing(6);
+  head.values({ wet: 1 });
+  const soaked = await swing(6); // water takes its time to go through the hair, and so does the hair to sink
+  check(
+    outer(soaked) < 0.97 * outer(settled) && lengthsOff(soaked) < 0.002 && deepest(soaked) < 0.003,
+    `wet hair hangs closer: tips ${f(100 * outer(soaked), 1)} cm from the middle against ${f(100 * outer(settled), 1)}`,
+  );
+  head.values({ wet: 0, wind: [5, 0, 0] });
+  const blown = await swing(1.5),
+    middleOf = (g) => Array.from({ length: G }, (_, k) => at(g, 16 * k + 15)[0]).reduce((a, b) => a + b / G, 0);
+  check(middleOf(blown) - middleOf(settled) > 0.02, `wind of 5 m/s carries the tips ${f(100 * (middleOf(blown) - middleOf(settled)), 1)} cm along`);
+  head.values({ wind: [0, 0, 0] });
+  const worn = measured(await picture([head], { ...frameOf({ high: 0.5, far: 2 }), dt: 0 }));
+  check(worn.n > 5000 && !worn.wrong, `and it is drawn with the head: ${worn.n} pixels`);
+  head.destroy();
   const flat = {
     points: Float32Array.of(-0.05, -0.05, 0, 0.05, -0.05, 0, 0.05, 0.05, 0, -0.05, 0.05, 0),
     faces: Uint32Array.of(0, 1, 2, 0, 2, 3),
@@ -489,9 +684,47 @@ export async function run(print) {
       tested.look({ tone: 0.35, learned: true, ...given });
       took[name] = await time([tested]);
     }
+    // hair as heavy as that of a finished character
+    // in a real picture the card has other work too and runs at its full speed, so it gets some first
+    const busy = await device.createComputePipelineAsync({
+      layout: 'auto',
+      compute: {
+        module: device.createShaderModule({
+          code: `@group(0) @binding(0) var<storage, read_write> x: array<f32>;
+            @compute @workgroup_size(64) fn go(@builtin(global_invocation_id) i: vec3u) { var v = f32(i.x); for (var k = 0; k < 900; k++) { v = sin(v) * 1.01 + cos(v * 0.3); } x[i.x & 1023] = v; }`,
+        }),
+      },
+    });
+    const work = device.createBindGroup({
+      layout: busy.getBindGroupLayout(0),
+      entries: [{ binding: 0, resource: { buffer: device.createBuffer({ size: 4096, usage: Q.STORAGE }) } }],
+    });
+    const mane = await kit.createCharacter(device, screen, wig({ guides: 440, count: 14000, points: 24, long: 0.3 })),
+      moving = [];
+    for (let k = 0; k < 40; k++) {
+      const read = device.createBuffer({ size: 16, usage: Q.MAP_READ | Q.COPY_DST }),
+        e = device.createCommandEncoder();
+      const first = e.beginComputePass();
+      first.setPipeline(busy);
+      first.setBindGroup(0, work);
+      first.dispatchWorkgroups(3000);
+      first.end();
+      mane.pose(about(0.3 * Math.sin(k / 5)));
+      mane.hair.look({ width: 0.01 }); // so that every strand is needed
+      mane.hair.ready(e, { ...frame, dt: 1 / 60, hairTimes: { querySet: query, beginningOfPassWriteIndex: 0, endOfPassWriteIndex: 1 } }, 0.001);
+      e.resolveQuerySet(query, 0, 2, buffer, 0);
+      e.copyBufferToBuffer(buffer, 0, read, 0, 16);
+      device.queue.submit([e.finish()]);
+      await read.mapAsync(GPUMapMode.READ);
+      const [a, b] = new BigUint64Array(read.getMappedRange());
+      if (k > 3) moving.push(Number(b - a) / 1e6);
+      read.destroy();
+    }
+    took['hair: 440 guides, 14,000 strands move'] = moving.sort((a, b) => a - b)[moving.length >> 1];
+    mane.destroy();
     const cost = ((took['dry, network'] - took['dry, cheap light spread']) * 1e6) / covered / 3;
     say(`     time for ${(covered / 1e6).toFixed(2)} million pixels of skin, 3 lights, shadows, 4 samples at the edges:`);
-    for (const [name, ms] of Object.entries(took)) say(`       ${name.padEnd(26)}${ms.toFixed(1)} ms`);
+    for (const [name, ms] of Object.entries(took)) say(`       ${name.padEnd(40)}${ms.toFixed(1)} ms`);
     say(`     the network costs ${cost.toFixed(2)} ns more for each pixel and light than the cheap way`);
     check(took['dry, network'] > 0, 'time is measured');
     tested.destroy();

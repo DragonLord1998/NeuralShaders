@@ -16,14 +16,16 @@ struct SkinSurface {
   oil: f32, sweat: f32, wet: f32, cold: f32,       // 0 to 1; cold: goosebumps, and less blood
   pores: f32,      // depth of pores and lines, 1 is usual
   lip: f32, nail: f32, nailUp: f32,                // which part of it is lip or nail; nailUp: 0 at the root .. 1 at the tip
+  moist: f32,      // always wet: the inside of the mouth, the rims of the lids
   tint: vec3f,     // from a map, if there is one; else 1
+  painted: f32,    // 1: the map is a picture of this very skin, which has its own lips, nails and freckles
   learned: f32,    // 1: light spreads by the network, 0: the cheap way
   time: f32,       // seconds, for drops that run
 }
 // Dry, resting skin of a middle tone, to be changed from there.
 fn skinAt(at: vec3f, normal: vec3f, toEye: vec3f, rest: vec3f, restNormal: vec3f) -> SkinSurface {
   return SkinSurface(at, normal, toEye, rest, restNormal, vec3f(0, -1, 0), vec3f(0), vec3f(0), vec3f(0), vec3f(0),
-    0, 0.1, 1, 0.35, 0, 0.35, 0, 0, 0, 1, 0, 0, 0, vec3f(1), 1, 0);
+    0, 0.1, 1, 0.35, 0, 0.35, 0, 0, 0, 1, 0, 0, 0, 0, vec3f(1), 0, 1, 0);
 }
 
 struct SkinReady {
@@ -64,19 +66,22 @@ fn skinReady(given: SkinSurface) -> SkinReady {
   lost += 0.05 * s.cold * bare * smoothstep(0.0004, 0.0012, foot);
 
   // Colour: brown lies in the top layer, blood under it, both uneven.
-  let one = blotchAt(s, 0.23) * bare; let two = blotchAt(s, 0.071) * bare;
-  r.blood = clamp(s.blood - 0.45 * s.cold + 0.16 * two - 0.08 * one + 0.75 * s.lip + 0.2 * s.nail, -1, 1);
-  let melanin = clamp(s.melanin + 0.035 * one + 0.025 * two, 0, 1) * mix(1.0, 0.85, s.lip) * mix(1.0, 0.45, s.nail);
-  r.base = skinColour(melanin, r.blood) * s.tint;
+  let own = 1 - 0.75 * s.painted; let one = blotchAt(s, 0.23) * bare * own; let two = blotchAt(s, 0.071) * bare * own;
+  let flush = s.blood - 0.45 * s.cold + 0.16 * two - 0.08 * one; let full = 0.75 * s.lip + 0.2 * s.nail;
+  r.blood = clamp(flush + full, -1, 1);
+  let lip = s.lip * (1 - s.painted); let nail = s.nail * (1 - s.painted);
+  let melanin = clamp(s.melanin + 0.035 * one + 0.025 * two, 0, 1) * mix(1.0, 0.85, lip) * mix(1.0, 0.45, nail);
+  r.base = skinColour(melanin, flush + full * (1 - s.painted)) * s.tint;
 
   // Water, sweat, the moist film of lips, the smooth plate of a nail.
   r.film = film(s.rest, s.restNormal, s.down, s.sweat * bare, s.wet, s.time, foot);
   let moist = 0.45 * s.lip * mix(0.6, 1.0, s.oil);
   r.film.rough = mix(r.film.rough, 0.27, moist * (1 - r.film.cover)); r.film.cover = max(r.film.cover, moist);
+  r.film.rough = mix(r.film.rough, 0.16, s.moist); r.film.cover = max(r.film.cover, 0.85 * s.moist);
   if (s.nail > 0) {
     let moon = smoothstep(0.24, 0.12, s.nailUp); let tip = smoothstep(0.90, 0.93, s.nailUp);
     let plate = mix(mix(r.base, vec3f(0.62, 0.50, 0.44), 0.25 + 0.35 * moon), vec3f(0.66, 0.60, 0.52), tip);
-    r.base = mix(r.base, plate, s.nail);
+    r.base = mix(r.base, plate, nail);
     r.film.cover = max(r.film.cover, s.nail); r.film.rough = mix(r.film.rough, mix(0.24, 0.10, s.wet), s.nail); r.film.f0 = mix(0.02, 0.045, s.nail);
   }
   // The way light spreads was learned for skin: with a colour whiter than any skin more would come out than went in.
