@@ -26,13 +26,22 @@ struct Out { @builtin(position) clip: vec4f, @location(0) at: vec3f, @location(1
 @vertex fn strand(@builtin(vertex_index) v: u32, @builtin(instance_index) s: u32) -> Out {
   let t = thread(v, s, scene.eye.xyz, 0); return Out(scene.view * vec4f(t.at, 1), t.at, t.along, t.side, t.open, t.chance);
 }
-@fragment fn hairShown(i: Out) -> @location(0) vec4f {
+fn hairSeen(i: Out) -> vec4f {
   let v = normalize(scene.eye.xyz - i.at); let t = normalize(i.along); let across = normalize(cross(t, v));
   let away = i.at - hairInfo.middle; let out = normalize(normalize(away - t * dot(away, t)) + 0.5 * across * i.side);
-  let s = HairSurface(v, t, out, look.rgb, look.w, hairInfo.wet, i.open, i.chance);
+  // From afar one strand stands for several, which differ.
+  let chance = select(i.chance, fract(i.chance + 0.37 * floor(1.5 * i.side + 1.5)), hairInfo.soft > 0);
+  let s = HairSurface(v, t, out, look.rgb, look.w, hairInfo.wet, i.open, chance);
   let shown = shadowAt(i.at + scene.sun.xyz * 0.005, i.clip.xy, 0.003);
   let c = hairAround(s) + hairLit(s, Light(scene.sun.xyz, scene.sunColour.rgb, shown)) + hairLit(s, Light(scene.fill.xyz, scene.fillColour.rgb, i.open)) + hairLit(s, Light(scene.back.xyz, scene.backColour.rgb, i.open));
   return vec4f(finish(c), 1);
+}
+@fragment fn hairShown(i: Out) -> @location(0) vec4f { return hairSeen(i); }
+// Its edges fade out: fewer and fewer of the samples of a pixel, others for each strand, so that strands which lie together close the gaps.
+struct Soft { @location(0) colour: vec4f, @builtin(sample_mask) mask: u32 }
+@fragment fn hairFades(i: Out) -> Soft {
+  let share = 1 - hairInfo.soft * smoothstep(0.35, 1.0, abs(i.side)); let some = 15u >> (4u - min(u32(share * 4 + fract(i.chance * 7)), 4u)); let turn = u32(i.chance * 4) & 3u;
+  return Soft(hairSeen(i), ((some << turn) | (some >> (4u - turn))) & 15u);
 }
 `;
 const castCode =
@@ -95,15 +104,18 @@ export async function createHair(device, options, given) {
     castGroup = bind(buffers.castInfo, buffers.towards);
   const [code, castModule] = await Promise.all([shader(device, hairCode, 'hair'), shader(device, castCode, 'shadow of the hair')]);
   const primitive = { topology: 'triangle-strip' };
-  const [pipe, castPipe] = await Promise.all([
+  const drawing = (entryPoint) =>
     device.createRenderPipelineAsync({
       layout: device.createPipelineLayout({ bindGroupLayouts: [stage.layout, layout] }),
       vertex: { module: code, entryPoint: 'strand' },
-      fragment: { module: code, entryPoint: 'hairShown', targets: [{ format }] },
+      fragment: { module: code, entryPoint, targets: [{ format }] },
       primitive,
       multisample: { count: samples },
       depthStencil: { format: depth, depthWriteEnabled: true, depthCompare: 'less' },
-    }),
+    });
+  const [pipe, softPipe, castPipe] = await Promise.all([
+    drawing('hairShown'),
+    samples === 4 ? drawing('hairFades') : null,
     device.createRenderPipelineAsync({
       layout: device.createPipelineLayout({ bindGroupLayouts: [stage.castLayout, layout] }),
       vertex: { module: castModule, entryPoint: 'shadowed' },
@@ -117,14 +129,16 @@ export async function createHair(device, options, given) {
     head = lies,
     drawn = [0, 0];
   const made = middle;
-  const tell = (buffer, parts, wide, least) => {
+  let soft = 0;
+  const tell = (buffer, parts, wide, least, fades = 0) => {
     const d = new ArrayBuffer(48);
     new Uint32Array(d).set([count, points, parts]);
-    new Float32Array(d).set([moves ? moves.wet : look.wet, ...head, wide, least], 3);
+    new Float32Array(d).set([moves ? moves.wet : look.wet, ...head, wide, least, fades], 3);
     device.queue.writeBuffer(buffer, 0, d);
   };
   const strands = {
     moves, // null if it has no guides
+    shade: [0, 0, 0], // the matt part of its colour, for the skin it grows from
     // the same strands somewhere else: count x points x 3
     points(at) {
       put(at);
@@ -153,6 +167,7 @@ export async function createHair(device, options, given) {
           c ? (0.5 * Math.log(Math.min(0.95, Math.max(0.001, c[k])))) ** 2 : look.dark * [0.419, 0.697, 1.37][k] + look.red * [0.187, 0.4, 1.05][k],
         ); // as hairDyed and hairPigment
       device.queue.writeBuffer(buffers.look, 0, new Float32Array([...takes, look.rough]));
+      strands.shade = takes.map((v) => Math.exp(-2 * Math.sqrt(v))); // as hairColour
       if (more.stiffness !== undefined) moves?.stiffen(more.stiffness);
     },
     // wet 0 to 1; wind: metres per second, [x, y, z]
@@ -162,16 +177,20 @@ export async function createHair(device, options, given) {
     },
     // Moves it on, and decides how many strands this picture needs. texel: metres that a place of the shadow map covers.
     ready(encoder, frame, texel) {
-      // A strand is never drawn thinner than a pixel; from afar there are fewer of them instead.
+      // A strand is never drawn thinner than a pixel; from afar there are fewer of them instead, two pixels wide with soft edges, and a little more in all, because
+      // the eye fills gaps that a coarse picture would show.
       const e = frame.eye,
         far = Math.max(0.05, Math.hypot(e[0] - middle[0], e[1] - middle[1], e[2] - middle[2]) - size * 0.5),
         up = Math.hypot(frame.view[1], frame.view[5], frame.view[9]); // 1 / tangent of half the picture's height
       const pixel = (2 * far) / up / frame.height,
-        share = Math.min(1, Math.max(0.05, look.width / (1.1 * pixel)));
+        away = Math.min(1, Math.max(0, (pixel / look.width - 1) / 3)),
+        wide = (1.1 + 1.3 * away) * pixel;
+      soft = softPipe ? away : 0;
+      const share = Math.min(1, Math.max(0.05, (look.width * (1 + 0.7 * away)) / (wide * (1 - 0.32 * soft))));
       drawn = [Math.ceil(count * share), Math.ceil(count * Math.min(1, look.width / texel))];
-      strands.parts = share > 0.5 ? 3 : 1;
+      strands.parts = pixel < 1.8 * look.width ? 3 : 1;
       moves?.move(encoder, frame.dt ?? 1 / 60, Math.max(...drawn), frame.hairTimes); // hairTimes: timestampWrites, for those who measure
-      tell(buffers.info, strands.parts, look.width / share, 0.7 * pixel);
+      tell(buffers.info, strands.parts, share < 1 ? wide : look.width, pixel, soft);
       tell(buffers.castInfo, 1, Math.max(look.width, texel), 0);
       const l = frame.light?.to || [0.4, 0.8, 0.5];
       device.queue.writeBuffer(buffers.towards, 0, new Float32Array([...l, 0]));
@@ -187,7 +206,7 @@ export async function createHair(device, options, given) {
       pass.draw(2 * points, drawn[1]);
     },
     draw(pass) {
-      pass.setPipeline(pipe);
+      pass.setPipeline(soft > 0 ? softPipe : pipe);
       pass.setBindGroup(0, stage.group);
       pass.setBindGroup(1, group);
       pass.draw(2 * ((points - 1) * strands.parts + 1), drawn[0]);

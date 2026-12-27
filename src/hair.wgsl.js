@@ -48,8 +48,8 @@ fn hairAround(s: HairSurface) -> vec3f {
 // Strands as ribbons. Needs common, and from the page: hairInfo (Strands), strands (all points of all strands, root first; w: how open the hair is there)
 // and lead (for each strand the one its bunch gathers around when it is wet).
 export const ribbons = /* wgsl */ `
-struct Strands { count: u32, points: u32, parts: u32, wet: f32, middle: vec3f, width: f32, least: f32 }
-//   parts: pieces drawn between two points; middle: of what the hair lies on; width: metres; least: what a pixel can still show, so that no line falls apart into dots
+struct Strands { count: u32, points: u32, parts: u32, wet: f32, middle: vec3f, width: f32, least: f32, soft: f32 }
+//   parts: pieces drawn between two points; middle: of what the hair lies on; width: metres; least: what a pixel can still show, so that no line falls apart into dots; soft: 1 lets the edges of a strand fade out
 struct Thread { at: vec3f, along: vec3f, side: f32, open: f32, chance: f32 }
 fn strandPoint(s: u32, i: u32) -> vec4f {
   let own = strands[s * hairInfo.points + i]; let k = lead[s];

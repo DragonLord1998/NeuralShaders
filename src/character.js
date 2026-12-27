@@ -25,7 +25,7 @@ export const characterCode =
   lightSpread +
   moisture +
   /* wgsl */ `
-struct Look { skin: vec4f, iris: vec4f, eyes: vec4f }   // tone, oil, pores, learned; colour, pupil; veins, tears
+struct Look { skin: vec4f, iris: vec4f, eyes: vec4f, scalp: vec4f }   // tone, oil, pores, learned; colour, pupil; veins, tears; what hair leaves of the colour of the skin it grows from
 struct Part { colour: vec4f, more: vec4f, paint: vec4f }   // of fabric: colour, roughness; fuzz, metres between threads. paint: what the picture is multiplied with; 1 if there is one
 @group(1) @binding(0) var<uniform> look: Look;
 @group(1) @binding(1) var<storage, read> bones: array<vec4f>;   // three rows for each
@@ -74,6 +74,7 @@ fn backLight(open: f32) -> Light { return Light(scene.back.xyz, scene.backColour
   s.curve = i.shape.x; s.thick = i.shape.y; s.open = i.shape.z; s.lip = i.marks.x; s.nail = i.marks.y; s.moist = i.marks.z; s.nailUp = i.marks.w;
   s.melanin = look.skin.x; s.oil = look.skin.y; s.pores = look.skin.z; s.learned = look.skin.w; s.time = scene.eye.w;
   s.tint = 2 * textureSample(tintMap, grainSampler, i.uv).rgb * textureSample(picture, grainSampler, i.uv).rgb * part.paint.rgb; s.painted = part.paint.w;
+  s.tint *= mix(vec3f(1), look.scalp.rgb, i.shape.w); s.oil *= 1 - i.shape.w;   // i.shape.w: how densely hair grows here
   s.blood = i.values.x; s.sweat = clamp(i.values.y, 0, 1); s.wet = clamp(i.values.z, 0, 1); s.cold = clamp(i.values.w, 0, 1);
   let r = skinReady(s);
   let c = skinAround(r) + skinLit(r, sunLight(shadowThrough(i.at, n, s.thick, i.clip.xy))) + skinLit(r, fillLight(s.open)) + skinLit(r, backLight(s.open));
@@ -127,6 +128,37 @@ const AT = { arrayStride: 24, attributes: [attribute(0, 'float32x3'), attribute(
   HANG = { arrayStride: 16, attributes: [attribute(4, 'uint16x4'), attribute(5, 'unorm16x4', 8)] },
   MORE = [6, 7, 8].map((l) => ({ arrayStride: 16, attributes: [attribute(l, 'float32x4')] })),
   UV = { arrayStride: 8, attributes: [attribute(9, 'float32x2')] };
+
+// The middle between the eyes, and how far they are apart; undefined without two eyes.
+function faceOf(eyeballs) {
+  const [left, right] = [1, -1].map((side) => eyeballs.filter((b) => b[0] * side > 0));
+  if (!left.length || !right.length) return undefined;
+  const mean = (list) => [0, 1, 2].map((a) => list.reduce((s, b) => s + b[a] / list.length, 0)),
+    [l, r] = [mean(left), mean(right)];
+  return { at: l.map((v, a) => (v + r[a]) / 2), apart: Math.hypot(...l.map((v, a) => v - r[a])) };
+}
+
+// How densely hair grows around a point of the skin: 0 to 1.
+function growthOf({ count, points, at }) {
+  const cell = 0.008,
+    cells = new Map(),
+    key = (p) => p.map((v) => Math.floor(v / cell)).join();
+  for (let s = 0; s < count; s++) {
+    const o = 3 * s * points,
+      root = [at[o], at[o + 1], at[o + 2]],
+      k = key(root);
+    cells.has(k) ? cells.get(k).push(root) : cells.set(k, [root]);
+  }
+  const enough = (12 * count) / 14000; // roots within 8 mm on a well covered head: some 40 of 14,000
+  return (x, i) => {
+    const p = [x[3 * i], x[3 * i + 1], x[3 * i + 2]];
+    let n = 0;
+    for (let c = 0; c < 27; c++)
+      for (const r of cells.get(key([p[0] + ((c % 3) - 1) * cell, p[1] + ((((c / 3) | 0) % 3) - 1) * cell, p[2] + (((c / 9) | 0) - 1) * cell])) || [])
+        if (Math.hypot(r[0] - p[0], r[1] - p[1], r[2] - p[2]) < cell) n++;
+    return Math.min(1, n / enough);
+  };
+}
 
 // What a part is made of, told by its name.
 const kindOf = (name, only) =>
@@ -263,6 +295,7 @@ export async function createCharacter(device, options, mesh) {
     return out;
   };
   const homes = interleave(home, homeNormals, new Float32Array(6 * n));
+  const eyeballs = [];
   for (const p of parts)
     if (p.kind === 'eyes') {
       // Each eyeball is a piece of its own. It looks along +z as it was made.
@@ -272,6 +305,7 @@ export async function createCharacter(device, options, mesh) {
         const middle = lo.map((l, a) => (a < 2 ? (l + hi[a]) / 2 : l + (hi[0] - lo[0]) / 2)); // the bulge in front does not count
         const radius = (hi[0] - lo[0]) / 2,
           aside = Math.abs(middle[0]) > radius / 2 ? Math.sign(middle[0]) * OUTWARD : 0;
+        eyeballs.push(middle);
         for (const i of ball) {
           for (let a = 0; a < 3; a++) homes[6 * i + a] = home[3 * i + a] - middle[a];
           shape[4 * i] = radius; // an eye has no use for its roundness, so these two places are free
@@ -292,6 +326,9 @@ export async function createCharacter(device, options, mesh) {
       shape[4 * i + 2] *= Math.exp(-0.4 * over);
       if (over > 1) scalp.push(i);
     }
+    const grows = growthOf(hair);
+    for (const p of parts)
+      if (p.kind === 'skin') for (const i of new Set(faces.subarray(p.from, p.from + p.count))) shape[4 * i + 3] = grows(home, i);
   }
 
   // ---- bounds: a ball around each bone's points, moved with it ----
@@ -362,7 +399,7 @@ export async function createCharacter(device, options, mesh) {
     uv: filled(device, uv, U.VERTEX),
     faces: filled(device, faces, U.INDEX),
     bones: device.createBuffer({ size: Math.max(bonesUsed, mesh.joints?.length || 0) * 48, usage: U.STORAGE | U.COPY_DST }),
-    look: device.createBuffer({ size: 48, usage: U.UNIFORM | U.COPY_DST }),
+    look: device.createBuffer({ size: 64, usage: U.UNIFORM | U.COPY_DST }),
   };
   const grain = skinTileTexture(device);
   const own = device.createBindGroupLayout({
@@ -456,9 +493,16 @@ export async function createCharacter(device, options, mesh) {
       stops.bones = Uint32Array.from(stops.like.flatMap((i) => Array.from(hang.subarray(8 * i, 8 * i + 4))));
       stops.weights = Float32Array.from(stops.like.flatMap((i) => Array.from(hang.subarray(8 * i + 4, 8 * i + 8), (w) => w / 65535)));
     }
-    strands = await createHair(device, { ...options, stage }, { thickness, ...hair, stops, bones: buffers.bones });
+    strands = await createHair(device, { ...options, stage }, { thickness, face: faceOf(eyeballs), ...hair, stops, bones: buffers.bones });
   }
 
+  let shade = null;
+  const scalpColour = () => {
+    if (!strands) return [1, 1, 1];
+    shade = strands.shade;
+    const skin = skinColourOf(look.tone, 0);
+    return shade.map((v, k) => Math.min(1, (1.2 * v) / skin[k]));
+  };
   const character = {
     parts: parts.map((p) => p.name),
     hair: strands,
@@ -500,7 +544,20 @@ export async function createCharacter(device, options, mesh) {
       device.queue.writeBuffer(
         buffers.look,
         0,
-        new Float32Array([look.tone, look.oil, look.pores, look.learned ? 1 : 0, ...colourOf(look.iris), look.pupil, look.veins, look.tears, 0, 0]),
+        new Float32Array([
+          look.tone,
+          look.oil,
+          look.pores,
+          look.learned ? 1 : 0,
+          ...colourOf(look.iris),
+          look.pupil,
+          look.veins,
+          look.tears,
+          0,
+          0,
+          ...scalpColour(),
+          0,
+        ]),
       );
       for (const p of parts)
         if (p.cloth) {
@@ -509,6 +566,7 @@ export async function createCharacter(device, options, mesh) {
         }
     },
     prepare(encoder, frame) {
+      if (strands && strands.shade !== shade) character.look(); // it was dyed
       strands?.ready(encoder, frame, (2 * size) / 2048);
       stage.prepare(encoder, frame, middle, size, character.cast);
     },
