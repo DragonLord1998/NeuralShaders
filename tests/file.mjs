@@ -2,6 +2,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { readCharacter } from '../src/glb.js';
 import { thicknessOf } from '../src/hair_shape.js';
+import { evenOut } from '../src/mesh.js';
 import { shapeFile } from '../src/shape_file.js';
 
 let ok = true;
@@ -112,6 +113,27 @@ check(
   named.every((f) => existsSync(new URL(`../${f}`, import.meta.url))),
   `browser.json names files that are there: ${named.length}`,
 );
+// cloth over a narrow dark fold: 20 x 20 cm with a point every 5 mm, and a fold of 1 cm in the middle that sees a tenth of the room
+{
+  const side = 41,
+    points = new Float32Array(3 * side * side).map((_, k) => [((k / 3) | 0) % side, 0, Math.floor(k / 3 / side)][k % 3] * 0.005),
+    faces = [];
+  for (let i = 0; i < side * (side - 1); i++) if (i % side < side - 1) faces.push(i, i + 1, i + side, i + 1, i + side + 1, i + side);
+  const inFold = (i) => Math.abs((i % side) - 20) < 2,
+    before = Float32Array.from({ length: side * side }, (_, i) => (inFold(i) ? 0.1 : 0.8)),
+    after = evenOut({ points, faces }, Float32Array.from(before)),
+    step = (v) => Math.max(...Array.from(v.slice(1), (x, i) => ((i + 1) % side ? Math.abs(x - v[i]) : 0))) * 2,
+    middle = 20 * side + 20,
+    even = evenOut({ points, faces }, new Float32Array(side * side).fill(0.7));
+  check(
+    after[middle] > 0.4 &&
+      after[middle] < 0.75 &&
+      Math.abs(after[20 * side] - 0.8) < 1e-3 &&
+      step(after) < 0.25 * step(before) &&
+      Math.abs(even[middle] - 0.7) < 1e-6,
+    `cloth is shaded evenly over a narrow fold: ${after[middle].toFixed(2)} instead of 0.10, at most ${step(after).toFixed(2)} from one cm to the next instead of ${step(before).toFixed(2)}`,
+  );
+}
 // hair shades the neck evenly: skin gets no blotches from it
 const alex = new URL('../../NeuralCharacterEngine/examples/alex.glb', import.meta.url);
 if (existsSync(alex)) {

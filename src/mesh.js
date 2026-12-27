@@ -279,3 +279,42 @@ export function shapeOf(mesh, { rays = 14, reach = 0.12 } = {}) {
   for (let i = 0; i < n; i++) out.set([curve[to[i]], thick[to[i]], open[to[i]], 0], 4 * i);
   return out;
 }
+
+// One number for every point, evened out over about `reach` metres on the points that `faces` use. Cloth lies smoothly over a narrow fold of the body and is
+// shaded as the place around it, not as the depth of the fold. each: how many numbers belong to a point, at: which of them.
+export function evenOut({ points: x, faces }, value, reach = 0.02, each = 1, at = 0) {
+  // area: what a point stands for, so that a place with many small faces does not count more than others
+  const area = new Float32Array(x.length / 3),
+    used = [...new Set(faces)];
+  for (let f = 0; f < faces.length; f += 3) {
+    const [a, b, c] = [3 * faces[f], 3 * faces[f + 1], 3 * faces[f + 2]],
+      u = [0, 1, 2].map((k) => x[b + k] - x[a + k]),
+      v = [0, 1, 2].map((k) => x[c + k] - x[a + k]),
+      size = Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 6;
+    for (let k = 0; k < 3; k++) area[faces[f + k]] += size;
+  }
+  const boxes = new Map(),
+    box = (i, a) => Math.floor(x[3 * i + a] / (2 * reach)),
+    key = (i, j, k) => `${i},${j},${k}`;
+  for (const i of used) {
+    const k = key(box(i, 0), box(i, 1), box(i, 2));
+    boxes.has(k) ? boxes.get(k).push(i) : boxes.set(k, [i]);
+  }
+  const out = new Float32Array(used.length);
+  used.forEach((i, n) => {
+    let sum = 0,
+      all = 0;
+    for (let p = -1; p < 2; p++)
+      for (let q = -1; q < 2; q++)
+        for (let r = -1; r < 2; r++)
+          for (const j of boxes.get(key(box(i, 0) + p, box(i, 1) + q, box(i, 2) + r)) || []) {
+            const far = (x[3 * i] - x[3 * j]) ** 2 + (x[3 * i + 1] - x[3 * j + 1]) ** 2 + (x[3 * i + 2] - x[3 * j + 2]) ** 2,
+              w = area[j] * Math.max(0, 1 - far / (4 * reach * reach)) ** 2;
+            sum += w * value[each * j + at];
+            all += w;
+          }
+    out[n] = all > 0 ? sum / all : value[each * i + at];
+  });
+  used.forEach((i, n) => (value[each * i + at] = out[n]));
+  return value;
+}

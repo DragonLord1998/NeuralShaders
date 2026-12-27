@@ -14,7 +14,7 @@ import { eye } from './eye.wgsl.js';
 import { hair as hairShades } from './hair.wgsl.js';
 import { fabric } from './fabric.wgsl.js';
 import { skinTileTexture } from './tile.js';
-import { normalMaker, piecesOf, shapeOf } from './mesh.js';
+import { evenOut, normalMaker, piecesOf, shapeOf } from './mesh.js';
 import { bodyOf, partsOf } from './parts.js';
 import { Blink, lidsOf } from './lids.js';
 import { placesOf, pointsOf, rayComesNear } from './touch.js';
@@ -265,6 +265,15 @@ export async function createCharacter(device, options, given) {
   const shape = Float32Array.from(mesh.shape || shapeOf({ points: home, faces: body, normals: homeNormals })),
     marks = Float32Array.from(mesh.marks || new Float32Array(4 * n)),
     uv = Float32Array.from(mesh.uv?.length ? mesh.uv : new Float32Array(2 * n));
+  // The shade of clothes: they do not follow every fold of the body. Points that skin uses as well keep theirs.
+  const onSkin = new Set(parts.filter((p) => p.kind === 'skin').flatMap((p) => Array.from(faces.subarray(p.from, p.from + p.count))));
+  for (const p of parts)
+    if (p.kind === 'fabric') {
+      const own = faces.subarray(p.from, p.from + p.count),
+        kept = [...new Set(own)].filter((i) => onSkin.has(i)).map((i) => [i, shape[4 * i + 2]]);
+      evenOut({ points: home, faces: own }, shape, 0.02, 4, 2);
+      for (const [i, v] of kept) shape[4 * i + 2] = v;
+    }
 
   // ---- which bones, and an eye's own axes ----
   const hang = new Uint16Array(8 * n);
