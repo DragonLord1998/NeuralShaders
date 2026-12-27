@@ -2,7 +2,8 @@
   "name": "NeuralShaders",
   "interface": 1,
   "modules": {
-    "all": "src/index.js"
+    "all": "src/index.js",
+    "screen": "src/screen.js"
   },
   "files": {
     "shapes": ["shapes/alex.shape", "shapes/sam.shape"]
