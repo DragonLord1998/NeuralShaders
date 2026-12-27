@@ -139,7 +139,7 @@ npm install && npx playwright install chromium
 npm test
 ```
 
-This opens a real Chrome without a window; to use one that is installed already: `CHROME=/path/to/chrome npm test`. It takes a minute and a half on a slow laptop and checks, in numbers:
+This opens a real Chrome without a window; to use one that is installed already: `CHROME=/path/to/chrome npm test`. It takes 70 seconds on a slow laptop and checks, in numbers:
 
 - every piece of shader code compiles on its own; the network and the colour of skin give on the graphics card what they give in Python
 - never more light comes out than went in: skin sends back at most 74 % of a lamp's light, whether dry, oily, sweaty or wet
