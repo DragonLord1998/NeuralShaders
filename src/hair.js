@@ -171,10 +171,10 @@ export async function createHair(device, options, given) {
       strands.shade = takes.map((v) => Math.exp(-2 * Math.sqrt(v))); // as hairColour
       if (more.stiffness !== undefined) moves?.stiffen(more.stiffness);
     },
-    // wet 0 to 1; wind: metres per second, [x, y, z]
-    values({ wet, wind }) {
+    // wet 0 to 1; wind: metres per second, [x, y, z]; boxes and floor: what it lies on besides the body, see hair_moves.js
+    values({ wet, wind, boxes, floor }) {
       if (wet !== undefined) look.wet = wet;
-      moves?.values({ wet, wind });
+      moves?.values({ wet, wind, boxes, floor });
     },
     // Moves it on, and decides how many strands this picture needs. texel: metres that a place of the shadow map covers.
     ready(encoder, frame, texel) {

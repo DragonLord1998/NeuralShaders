@@ -9,6 +9,7 @@ const STEP = 1 / 120, // seconds; the same numbers as in the shader
   CALM = 0.32;
 const ABOVE = 0.0035, // metres between guides and skin, unless combed closer
   FREE = 0.025; // metres from the root in which the root alone holds a strand
+const BOXES = 8; // so many pieces of furniture next to the head count
 const LONGEST = 0.125; // seconds that one picture may move the hair on
 const EVEN = 0.12; // seconds over which the speed of the head is evened out
 const SOAKS = 1.2; // seconds that water takes to go through the hair
@@ -123,7 +124,7 @@ export class HairMoves {
     it.ownBones = !given.bones;
     const most = Math.max(0, it.bone, ...stops.bones) + 1;
     it.memory = [
-      device.createBuffer({ size: 224, usage: U.UNIFORM | U.COPY_DST }),
+      device.createBuffer({ size: 224 + 32 * BOXES, usage: U.UNIFORM | U.COPY_DST }),
       given.bones ||
         filled(
           device,
@@ -159,6 +160,7 @@ export class HairMoves {
         }),
       ),
     );
+    it.longest = it.reach.reduce((a, b) => Math.max(a, b), 0);
     it.middle = [0, 1, 2].map((a) => {
       let all = 0; // of the roots
       for (let g = 0; g < G; g++) all += x[3 * g * K + a] / G;
@@ -227,7 +229,14 @@ export class HairMoves {
     this.device.queue.writeBuffer(this.memory[2], 0, this.stopRest);
     this.quiet = 0;
   }
-  values({ wet, wind }) {
+  // boxes: what stands around, rows of x, y, z of the middle, width, height, depth, turn about y, as the engine of the characters has them; floor: its height.
+  // null: none. Give a list once, not in every picture: each new one wakes the hair.
+  values({ wet, wind, boxes, floor }) {
+    if (boxes !== undefined && boxes !== this.boxes) {
+      this.boxes = boxes;
+      this.quiet = 0;
+    }
+    if (floor !== undefined) this.floor = floor;
     if (wet !== undefined) this.soaked = wet;
     if (wind) this.wind = wind;
   }
@@ -264,7 +273,7 @@ export class HairMoves {
     else if (moving) this.speed = this.speed.map((v, a) => v + (way[a] / this.since - v) * (1 - Math.exp(-this.since / EVEN)));
     const jolt = way.map((v, a) => v - this.speed[a] * rounds * STEP);
     const every = this.first || rounds > 8 ? 1 : rounds > 4 ? 2 : EVERY, // in a long picture more changes
-      numbers = new ArrayBuffer(224),
+      numbers = new ArrayBuffer(224 + 32 * BOXES),
       f = new Float32Array(numbers),
       u = new Uint32Array(numbers);
     f.set(this.now, 0);
@@ -273,8 +282,9 @@ export class HairMoves {
     u.set([G, this.stops.count, rounds, this.first ? 1 : 0, strands, this.along, this.turn++ % every, every], 32);
     f.set([this.wet, Math.min(1, Math.max(0, this.quiet / 2 - 1))], 40);
     f.set(this.face, 44);
-    f.set(way, 48);
-    f.set(jolt, 52);
+    const around = this.near(carried(this.now));
+    f.set([...way, around.length, ...jolt, this.floor ?? -1e9], 48);
+    around.forEach(([x, y, z, w, h, d, turn = 0], b) => f.set([x, y, z, Math.cos(turn), w / 2, h / 2, d / 2, Math.sin(turn)], 56 + 8 * b));
     device.queue.writeBuffer(memory[0], 0, numbers);
     const pass = encoder.beginComputePass({ label: 'hair', timestampWrites: times });
     const run = (name, many) => {
@@ -296,6 +306,24 @@ export class HairMoves {
     pass.end();
     this.hung = strands;
     return true;
+  }
+
+  // The boxes that hair can reach from here, the nearest ones first.
+  near(p) {
+    const reach = this.longest + 0.15,
+      far = ([x, y, z, w, h, d, turn = 0]) => {
+        const c = Math.cos(turn),
+          s = Math.sin(turn),
+          [a, b] = [p[0] - x, p[2] - z];
+        return Math.hypot(
+          ...[Math.abs(c * a - s * b) - w / 2, Math.abs(p[1] - y) - h / 2, Math.abs(s * a + c * b) - d / 2].map((v) => Math.max(0, v)),
+        );
+      };
+    return Array.from(this.boxes || [], (b) => [far(b), b])
+      .filter((b) => b[0] < reach)
+      .sort((a, b) => a[0] - b[0])
+      .slice(0, BOXES)
+      .map((b) => b[1]);
   }
 
   destroy() {

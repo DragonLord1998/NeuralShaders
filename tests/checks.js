@@ -632,6 +632,38 @@ export async function run(print) {
     more.every((v) => v < 30),
     `hair stays smooth when walking: ${f(more[0], 0)} degrees more bend along a whole guide than combed at 60 pictures a second, ${f(more[1], 0)} with uneven pictures of 50 to 100 ms`,
   );
+  // Lying down on a mattress that is turned a little, face up, the head 2 cm deep in it as on something soft.
+  const mattress = [0.05, 0.4, 0.1, 1.2, 0.8, 1.6, 0.3],
+    down = (u) => {
+      const m = about((-Math.PI / 2) * u, 'x');
+      m[7] = 1.2 + (0.87 - 1.2) * u;
+      return m;
+    },
+    through = (g) => {
+      let most = 0;
+      for (let i = 0; i < 16 * G; i++) if (i % 16 > 4) most = Math.max(most, 0.8 - at(g, i)[1]);
+      return most;
+    };
+  const lain = [];
+  for (const boxes of [null, [[5, 0.4, 0, 1, 0.8, 1, 0], mattress]]) {
+    head.values({ boxes });
+    await swing(1, () => down(0));
+    await swing(1, (t) => down(t));
+    lain.push(await swing(2, () => down(1)));
+  }
+  const still = await swing(0.5, (t) => {
+    const m = down(1);
+    m[3] = 0.0005 * Math.sin(9 * t); // breathing keeps it awake
+    return m;
+  });
+  const crept = Array.from({ length: 16 * G }, (_, i) => Math.hypot(...at(still, i).map((v, a) => v - at(lain[1], i)[a]))).sort((a, b) => b - a);
+  await swing(1, (t) => down(1 - t));
+  const upAgain = apart(await swing(5, () => down(0)), down(0));
+  check(
+    through(lain[0]) > 0.08 && through(lain[1]) < 0.012 && crept[0] < 0.01 && lengthsOff(lain[1]) < 0.002 && upAgain < 0.01,
+    `on a pillow it lies on top: at most ${f(1000 * through(lain[1]), 1)} mm deep in it, ${f(1000 * through(lain[0]), 0)} mm if nobody says that there is one; it lies still: ${f(1000 * crept[0], 1)} mm in half a second; up again it is ${f(1000 * upAgain, 1)} mm from the combed form`,
+  );
+  head.values({ boxes: null });
   head.destroy();
   // A head that bows and then shakes, once without a face and once with one: how much further strands come over the face than they were combed.
   const step = (a, b, v) => ((u) => u * u * (3 - 2 * u))(Math.min(1, Math.max(0, (v - a) / (b - a)))),

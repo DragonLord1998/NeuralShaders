@@ -37,6 +37,7 @@ const character = await createCharacter(device, { format, depth: 'depth24plus', 
 character.look({ tone: 0.6, oil: 0.4, iris: '#5b7f8c' });
 character.values({ blood: 0.3, sweat: 0.7 });   // each a number, or one for every point
 character.values({ wind: [2, 0, 0] });           // metres per second, for the hair
+character.values({ boxes, floor: 0 });           // sofa, bed and floor, for the hair to lie on
 character.pose(matrices);                        // 12 numbers for each bone: rows of 3 x 4
 character.offset(points);                        // metres, added before the bones move the points
 
@@ -49,7 +50,7 @@ character.draw(pass, frame);                     // into a pass that is already 
 - `light.to` is a direction towards the lamp. A `colour` of 1 makes a white, matt surface that faces the lamp look 1. `light.fill` and `light.back`, each `{ to, colour }`, replace the two weak lamps that otherwise go along with the camera.
 - `casters` are called as `(pass, matrix)`; `matrix` leads from the room to the shadow map (`depth32float`, one sample). Every part has such a function, `part.cast`, to be put into the list for the others.
 - If `format` is a float format, colours stay linear and are left to you to make ready for the screen. Else they are finished.
-- The first start works out how round, thick and open the skin is at each point (1.5 s for Alex on a slow laptop). Keep the result: `mesh.shape = shapeOf(mesh)`.
+- The first start works out how round, thick and open the skin is at each point: 2 s of work for Alex on a slow laptop, where the whole start took 4.5 s beside other programs. Keep the result: `mesh.shape = shapeOf(mesh)`.
 - Parts of a mesh are skin, eyes, lashes or fabric by their names (`skin`, `eyes`, `lashes`, anything else), or by `options.kinds = { name: 'skin' }`. Lashes must be thin pieces, one for each; a card with painted lashes counts as fabric. They let through what is behind them, so draw the room before the character.
 - A colour picture in the file is used by itself. `character.tone` is the tone that was read from it: with that tone, and blood at 0, the picture shows as it is.
 - `mesh.marks` says where lips, nails and always moist places are. A file can carry them as a vertex attribute `_MARKS`: four bytes for each point, normalised, for lip, nail, moist (rims of the lids, inside of the mouth), and how far up the nail. For bodies made with MakeHuman, `makeHumanMarks(mesh)` finds the lips.
@@ -65,7 +66,9 @@ A file can carry hair in `extras.neural_character.hair`; `loadCharacter` reads i
 | `ledBy`, `share` | for each strand its three guides, and how much each of them counts |
 | `colour`, `stiffness`, `bone` | linear colour; 0 hangs like silk, 1 hardly moves; the bone it grows on |
 
-If the character has two eyes, hair keeps beside the face: a fringe that was combed to the eyes stays one, and whatever would lie over cheeks and mouth falls beside them. `mesh.hair.face = { at, apart }` says where the eyes are, if they are not a part of the mesh. From afar fewer strands are drawn, two pixels wide and with soft edges (with 4 samples a pixel). The skin takes the colour of the hair where hair grows.
+If the character has two eyes, hair keeps beside the face: a fringe that was combed to the eyes stays one, and whatever would lie over cheeks and mouth falls beside them. `mesh.hair.face = { at, apart }` says where the eyes are, if they are not a part of the mesh. From afar fewer strands are drawn, two pixels wide, with soft edges (with 4 samples a pixel) and a softer highlight. The skin takes the colour of the hair where hair grows.
+
+`boxes` are rows of seven numbers as in [NeuralCharacterEngine](https://github.com/DragonLord1998/NeuralCharacterEngine/blob/main/docs/engine.md): x, y, z of the middle, width, height, depth, turn. Give the list once and again when something has moved, not in every picture: a new list wakes the hair.
 
 Hair was combed as it is in the file, and that is how it comes to rest. Four seconds after the character has stopped it stands still and costs nothing any more.
 
@@ -143,13 +146,15 @@ This opens a real Chrome without a window; to use one that is installed already:
 - wet skin is darker, fuller in colour and shinier, flushed skin redder, pale skin lighter; beads, running drops and goosebumps are there; an ear glows red against the light
 - values for single points, bones, offsets and a colour map do what they should; skin and cloth, drawn into one open pass, throw shadows on each other
 - a character file is read with its picture, marks and hair; a picture keeps its colours and still flushes; lashes take the same light from near and from afar
-- hair at rest stays as it was combed, swings behind a turning head, keeps its length, stays out of the head, follows soft flesh and wind, hangs closer when wet, and comes to rest; it stays beside the face when the head bows and shakes, and smooth when walking, also with uneven pictures of 50 to 100 ms
+- hair at rest stays as it was combed, swings behind a turning head, keeps its length, stays out of the head, follows soft flesh and wind, hangs closer when wet, and comes to rest; it stays beside the face when the head bows and shakes, smooth when walking, also with uneven pictures of 50 to 100 ms, and on top of a pillow
 
 Time for a million pixels of skin at tone 0.35, three lights, a shadow and 4 samples at the edges, on an Intel UHD 620:
 
 | Dry, `spreadCheap` | Dry, network | Goosebumps | Sweat | Wet |
 | --- | --- | --- | --- | --- |
 | 24 ms | 40 ms | 49 ms | 75 ms | 75 ms |
+
+To move the hair of Alex, 440 guides with 14,000 strands, takes 1.5 ms on the same card at 60 pictures a second, 1.8 ms at 30, and 1.0 ms when 5,000 strands are left from afar. Below 15 pictures a second it takes longer, which was not measured.
 
 ## What is still open
 
@@ -159,7 +164,7 @@ Time for a million pixels of skin at tone 0.35, three lights, a shadow and 4 sam
 - Water that darkens the skin (0.2 in `underWater`) and the matt part of hair were set by eye, not measured.
 - Nails must be marked in the mesh; there is no finder for them, so Sam has none.
 - `offset` works out the normals on the processor.
-- Hair does not touch other hair, nor clothes that are not part of the character, nor hands. Only the guides are kept out of the body; a single strand can still cut through a shoulder. Ends that a shoulder holds up may bristle for a moment.
+- Hair does not touch other hair, nor clothes that are not part of the character, nor hands. Furniture is boxes only, the eight nearest, and a pillow has the shape of its box. Only the guides are kept out of the body; a single strand can still cut through a shoulder. Ends that a shoulder holds up may bristle for a moment.
 - Lashes throw no shadow, and lids do not follow the eyes.
 - Freckles, moles, scars, beards and make-up are left to a colour map of your own.
 

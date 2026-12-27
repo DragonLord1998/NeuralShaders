@@ -12,8 +12,12 @@ const CALM = 0.32;               // part of the damping at which it would not sw
 const NEAR = 0.034;              // metres in which a point looks for skin
 const TOGETHER = 16u;            // pieces of skin that lie next to each other in the list, the first in their middle
 const FOLD = 0.72;              // cosine of the most that a strand bends from one piece to the next, if it was not combed so: hair does not fold
+const LIFT = 0.004;             // metres that hair lies above floor and furniture
+const GRIP = 14.0;              // m/s2 with which a pillow holds it: more than its style pulls, so it does not creep
+const SHAPE = 0.03;             // how much of a bend that was not combed goes in each step: too little to hold hair up, enough to take out curls
 const NONE = 0xffffffffu;
 
+struct Box { at: vec4f, half: vec4f }   // what stands around: its middle and half of its sizes; w: cosine and sine of its turn
 struct Swing {
   now: array<vec4f, 3>, before: array<vec4f, 3>,   // the bone that carries the hair, in this picture and the last one: three rows
   wind: vec4f,                                     // metres per second; w: seconds, for gusts
@@ -23,6 +27,8 @@ struct Swing {
   wet: f32, tight: f32,                                       // tight: 1 holds everything where it is
   face: vec4f,                                                // the middle between the eyes, as the mesh was made, and how far the eyes are apart; 0: no face
   way: vec4f, jolt: vec4f,                                    // how far the head went since the last picture; the part of it that was a jolt, see hair_moves.js
+                                                              // way.w: how many boxes; jolt.w: height of the floor
+  boxes: array<Box, 8>,
 }
 struct Point { at: vec4f, speed: vec4f }
 struct Rest { at: vec3f, long: f32, lie: vec3f, spring: f32, style: vec3f, gap: f32, tug: vec3f, side: f32 }
@@ -58,6 +64,18 @@ fn besideFace(p: vec3f, side: f32, into: f32) -> f32 {
   let wide = faceWide(l.y) - into; return select(0.0, side * max(wide - side * l.x, 0), wide > 0);
 }
 fn faceAcross() -> vec3f { return vec3f(swing.now[0].x, swing.now[1].x, swing.now[2].x); }
+// The shortest way out of floor and furniture.
+fn outOfThings(p: vec3f) -> vec3f {
+  var out = vec3f(0, max(swing.jolt.w + LIFT - p.y, 0), 0);
+  for (var b = 0u; b < u32(swing.way.w); b++) {
+    let at = swing.boxes[b].at; let half = swing.boxes[b].half; let q = p - at.xyz;
+    let l = vec3f(at.w * q.x - half.w * q.z, q.y, half.w * q.x + at.w * q.z); let over = half.xyz + LIFT - abs(l); let least = min(over.x, min(over.y, over.z));
+    if (least <= 0) { continue; }
+    let m = select(select(vec3f(0, 0, over.z), vec3f(over.x, 0, 0), over.x == least), vec3f(0, over.y, 0), over.y == least) * sign(l);
+    out += vec3f(at.w * m.x + half.w * m.z, m.y, at.w * m.z - half.w * m.x);
+  }
+  return out;
+}
 fn turnedBy(q: vec4f, v: vec3f) -> vec3f { return v + 2 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 
 // 1. The skin goes where the bones have it.
@@ -147,7 +165,9 @@ fn quick(t: f32) -> f32 { return sin(t) + 0.6 * sin(2.3 * t + 1) + 0.4 * sin(5.1
       var d = normalize(free - above + vec3f(0, -1e-7, 0)); let ahead = normalize(way + vec3f(0, -1e-7, 0)); let combed = own.at - rest[i - 1].at + vec3f(0, -1e-7, 0);
       let most = min(dot(normalize(combed), normalize(combedWay)) - 0.05, FOLD); let bend = dot(d, ahead);
       if (bend < most) { d = most * ahead + sqrt(1 - most * most) * normalize(d - bend * ahead + vec3f(1e-6, 0, 0)); }
-      d *= own.long; let plane = planes[i]; var touch = false;
+      let led = normalize(carried(swing.now, vec4f(combedWay, 0))); let meant = carried(swing.now, vec4f(combed, 0)); let w = cross(led, ahead); let near = 1 + dot(led, ahead);
+      if (near > 0.1) { d = normalize(d + SHAPE * hold * normalize(meant + cross(w, meant) + cross(w, cross(w, meant)) / near)); }   // as it was combed to the piece above
+      d *= own.long; let hangs = above + d; let plane = planes[i]; var touch = false;
       if (dot(plane.xyz, plane.xyz) > 0) {
         for (var again = 0; again < 2; again++) {
           let deep = own.gap * cling - (dot(plane.xyz, above + d + left) - plane.w);
@@ -157,12 +177,20 @@ fn quick(t: f32) -> f32 { return sin(t) + 0.6 * sin(2.3 * t + 1) + 0.4 * sin(5.1
       }
       let aside = clamp(besideFace(above + d + left, sign(own.side), abs(own.side) - 1), -0.01, 0.01); let out = sign(aside) * faceAcross();
       if (aside != 0) { d = normalize(d + abs(aside) * out) * own.long; }
+      let off = outOfThings(above + d); let lies = length(off);
+      if (lies > 0) {   // pushed out, and held where it was: what pulls less than GRIP does not move it at all
+        d = normalize(d + off * min(1, 0.02 / lies)) * own.long; var slip = above + d - was; slip -= dot(slip, off) * off / (lies * lies);
+        d = normalize(d - slip * min(1, GRIP * h * h / max(length(slip), 1e-9))) * own.long;
+      }
       let at = mix(above + d, was, swing.tight); var speed = (at - was) / h;
       if (touch) {   // skin does not throw hair back, and slows it a little
         let past = speed - along; speed = along + 0.85 * (past - max(dot(past, plane.xyz), 0) * plane.xyz);
       }
+      if (lies > 0) {   // it does not bounce, and hardly slides under a head or a back
+        let past = speed - max(dot(speed, off), 0) * off / (lies * lies); speed = select(0.95, 0.2, touch) * past;
+      }
       if (aside != 0) { speed -= max(dot(speed - along, out), 0) * out; }
-      if (k > 2) { guides[i - 1].speed = vec4f(speedAbove - PASSED * (at - free) / h, 0); }
+      if (k > 2) { guides[i - 1].speed = vec4f(speedAbove - PASSED * (hangs - free) / h, 0); }
       guides[i] = Point(vec4f(at, 1), vec4f(speed, 0)); way = at - above; combedWay = combed; above = at; speedAbove = speed;
     }
   }

@@ -535,7 +535,7 @@ export async function createCharacter(device, options, mesh) {
       device.queue.writeBuffer(buffers.values, 0, values);
       const wet =
         given.hairWet ?? (typeof given.wet === 'object' ? scalp.reduce((sum, i) => sum + given.wet[i], 0) / (scalp.length || 1) : given.wet);
-      strands?.values({ wet, wind: given.wind });
+      strands?.values({ wet, wind: given.wind, boxes: given.boxes, floor: given.floor });
     },
     // tone 0 very light to 1 very dark, oil, pores, iris (colour), pupil, veins, tears; learned: spread light by the network;
     // fabric: { name of the part: { colour, rough, fuzz, thread } }
