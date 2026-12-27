@@ -7,7 +7,9 @@ Plain WGSL and ES modules: no build step, no dependencies. Use the pieces of sha
 **What works now:** everything in the list below, tested in Chrome on an Intel laptop. It has not been tried on a phone, in Safari or in Firefox yet.
 
 - [x] Skin from the lightest to the darkest, coloured by melanin and blood, with light that travels inside it, pores, oil, and redness that comes and goes
-- [x] Eyes with a clear front and a moist film, lips, nails and strands of hair
+- [x] Eyes with a clear front, a moist film and the shade of the lids, lips, nails, and lashes as fine lines
+- [x] Hair that moves on the graphics card: it swings, lies on head, neck and shoulders, blows in the wind, hangs in strands when wet, and comes to rest
+- [x] The colour picture of a character, which still flushes, pales and changes its tone as skin does
 - [x] Sweat from a sheen to beads and running drops, wet skin and wet hair
 - [x] Goosebumps, and skin that turns pale where it is pressed
 - [x] A small network that learned how light spreads in skin from a slow, exact calculation
@@ -21,7 +23,7 @@ cd NeuralShaders
 npm start            # or: python3 -m http.server 8080 --directory ..
 ```
 
-Open <http://localhost:8080/NeuralShaders/> in a browser with WebGPU. Drag to turn, pinch or scroll to come closer, tap to press the skin. If [NeuralCharacterEngine](https://github.com/DragonLord1998/NeuralCharacterEngine) lies next to this folder, its free character Alex is there too; any other `.glb` character can be dropped onto the page.
+Open <http://localhost:8080/NeuralShaders/> in a browser with WebGPU. Drag to turn, pinch or scroll to come closer, tap to press the skin. If [NeuralCharacterEngine](https://github.com/DragonLord1998/NeuralCharacterEngine) lies next to this folder, its free characters Alex and Sam are there too: they look at you, turn, nod and bend down, so that the hair has something to do. Any other `.glb` character can be dropped onto the page.
 
 ## Use it
 
@@ -34,10 +36,11 @@ const mesh = await loadCharacter('alex.glb');
 const character = await createCharacter(device, { format, depth: 'depth24plus', samples: 4 }, mesh);
 character.look({ tone: 0.6, oil: 0.4, iris: '#5b7f8c' });
 character.values({ blood: 0.3, sweat: 0.7 });   // each a number, or one for every point
+character.values({ wind: [2, 0, 0] });           // metres per second, for the hair
 character.pose(matrices);                        // 12 numbers for each bone: rows of 3 x 4
 character.offset(points);                        // metres, added before the bones move the points
 
-character.prepare(encoder, frame);               // its shadow map, before the picture
+character.prepare(encoder, frame);               // moves the hair and draws the shadow map, before the picture
 character.draw(pass, frame);                     // into a pass that is already open
 ```
 
@@ -47,7 +50,22 @@ character.draw(pass, frame);                     // into a pass that is already 
 - `casters` are called as `(pass, matrix)`; `matrix` leads from the room to the shadow map (`depth32float`, one sample). Every part has such a function, `part.cast`, to be put into the list for the others.
 - If `format` is a float format, colours stay linear and are left to you to make ready for the screen. Else they are finished.
 - The first start works out how round, thick and open the skin is at each point (1.5 s for Alex on a slow laptop). Keep the result: `mesh.shape = shapeOf(mesh)`.
-- Parts of a mesh are skin, eyes or fabric by their names (`skin`, `eyes`, anything else), or by `options.kinds = { name: 'skin' }`. `mesh.marks` says where lips and nails are; for bodies made with MakeHuman, `makeHumanMarks(mesh)` finds the lips.
+- Parts of a mesh are skin, eyes, lashes or fabric by their names (`skin`, `eyes`, `lashes`, anything else), or by `options.kinds = { name: 'skin' }`. Lashes must be thin pieces, one for each; a card with painted lashes counts as fabric. They let through what is behind them, so draw the room before the character.
+- A colour picture in the file is used by itself. `character.tone` is the tone that was read from it: with that tone, and blood at 0, the picture shows as it is.
+- `mesh.marks` says where lips, nails and always moist places are. A file can carry them as a vertex attribute `_MARKS`: four bytes for each point, normalised, for lip, nail, moist (rims of the lids, inside of the mouth), and how far up the nail. For bodies made with MakeHuman, `makeHumanMarks(mesh)` finds the lips.
+
+#### Hair
+
+A file can carry hair in `extras.neural_character.hair`; `loadCharacter` reads it into `mesh.hair`, and `createCharacter` makes it, moves it with `pose`, draws it and lets it throw shadows. `character.hair` is the part itself, for `character.hair.look({ colour: '#3a2a1c', stiffness: 0.5 })`. Hair made by yourself goes into `mesh.hair` in the same form:
+
+| Name | What it is |
+| --- | --- |
+| `count`, `points`, `at` | that many strands of that many points, metres, root first, in the pose of the mesh; in mixed order, because from afar only the first ones are drawn |
+| `guides`, `guidePoints` | a few hundred strands that are simulated |
+| `ledBy`, `share` | for each strand its three guides, and how much each of them counts |
+| `colour`, `stiffness`, `bone` | linear colour; 0 hangs like silk, 1 hardly moves; the bone it grows on |
+
+It was combed as it is in the file, and that is how it comes to rest. Four seconds after the character has stopped it stands still and costs nothing any more.
 
 `SkinState` lets heat, cold, wind, water and pressing act over time, for characters without a body model.
 
@@ -60,6 +78,7 @@ character.draw(pass, frame);                     // into a pass that is already 
 | `light_spread.wgsl.js` | `spreadLearned` (the network) and `spreadCheap` |
 | `moisture.wgsl.js` | beads, running drops, film of water, goosebumps |
 | `eye.wgsl.js`, `hair.wgsl.js`, `fabric.wgsl.js` | the same pattern: surface, ready, lit, around |
+| `hair_moves.wgsl.js` | six compute passes that move hair; `hair_moves.js` runs them |
 | `room.wgsl.js` | a camera, three lamps, soft shadows and light from everywhere; replace it by yours |
 
 ```wgsl
@@ -80,7 +99,7 @@ let colour = skinAround(ready) + skinLit(ready, Light(toLamp, lampColour, shown)
 | `cold` | 0 to 1 | goosebumps, and less blood |
 | `curve`, `thick`, `open` | per metre, metres, 0 to 1 | how round the skin is, how much flesh lies behind it, how much of the room it sees |
 
-No maps are needed: pores, lines and blotches come from a small tile that is made from numbers when the page starts, drops and goosebumps are worked out in the shader. A colour map of your own, for freckles or make-up, goes into `options.tint` of `createCharacter`, or into `tint` of the surface.
+No maps are needed: pores, lines and blotches come from a small tile that is made from numbers when the page starts, drops and goosebumps are worked out in the shader. A picture in the file is used if there is one. A colour map of your own on top of it, for freckles or make-up, goes into `options.tint` of `createCharacter`, or into `tint` of the surface.
 
 ## How light spreads in skin
 
@@ -121,6 +140,8 @@ This opens a real Chrome without a window; to use one that is installed already:
 - never more light comes out than went in: skin sends back at most 74 % of a lamp's light, whether dry, oily, sweaty or wet
 - wet skin is darker, fuller in colour and shinier, flushed skin redder, pale skin lighter; beads, running drops and goosebumps are there; an ear glows red against the light
 - values for single points, bones, offsets and a colour map do what they should; skin and cloth, drawn into one open pass, throw shadows on each other
+- a character file is read with its picture, marks and hair; a picture keeps its colours and still flushes; lashes take the same light from near and from afar
+- hair at rest stays as it was combed, swings behind a turning head, keeps its length, stays out of the head, follows soft flesh and wind, hangs closer when wet, and comes to rest
 
 Time for a million pixels of skin at tone 0.35, three lights, a shadow and 4 samples at the edges, on an Intel UHD 620:
 
@@ -134,9 +155,10 @@ Time for a million pixels of skin at tone 0.35, three lights, a shadow and 4 sam
 - Sweat and water take twice the time of dry skin. A phone will want fewer lights or `learned: false`.
 - Drops run along gravity on the body as it stands, but do not flow together, drip off, or soak into cloth.
 - Water that darkens the skin (0.2 in `underWater`) and the matt part of hair were set by eye, not measured.
-- Nails must be marked in the mesh; there is no finder for them yet, also not for Alex.
-- `offset` works out the normals on the processor: 4 ms for the 14,824 points of Alex.
-- Hair strands stand still: they follow no bone and no wind.
+- Nails must be marked in the mesh; there is no finder for them, so Sam has none.
+- `offset` works out the normals on the processor.
+- Hair does not touch other hair, nor clothes that are not part of the character, nor hands. Only the guides are kept out of the body: a single strand can still cut through a cheek. Ends that a shoulder holds up may bristle for a moment.
+- Lashes throw no shadow, and lids do not follow the eyes.
 - Freckles, moles, scars, beards and make-up are left to a colour map of your own.
 
 ## Sources
@@ -167,7 +189,12 @@ Seven repos that fit together. Each one is meant to work alone, and all of them 
 
 ## Characters
 
-The demo uses the free character of the series, which is CC0 and lies in NeuralCharacterEngine. No other character data belongs in this repo; all other shapes here are made from numbers.
+The demo uses the two free characters of the series. Their files lie in [NeuralCharacterEngine](https://github.com/DragonLord1998/NeuralCharacterEngine), not here:
+
+- **Alex**: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), please credit DragonLord1998. The head is a changed version of the head of [GNM](https://github.com/google/GNM) by Google, which is under the Apache License 2.0; whoever passes Alex on has to name that too.
+- **Sam**: CC0, made from the body data of [MakeHuman](https://github.com/makehumancommunity/makehuman).
+
+No character data belongs in this repo; all other shapes here are made from numbers.
 
 ## Licence
 
