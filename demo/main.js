@@ -1,7 +1,7 @@
 // The demo: shows each shape with the finished parts of the kit, as any other page would use them. This file owns the camera, the light and the open pass.
-import { SkinState, createCharacter, createHair, growLock, loadCharacter, makeHumanMarks } from '../src/index.js';
-import { ball, ear, finger, meet, mouth } from './shapes.js';
-import { MOVES, poseOf, posed, standing } from './pose.js';
+import { SkinState, createCharacter, createHair, growLock, loadCharacter } from '../src/index.js';
+import { ball, ear, finger, mouth } from './shapes.js';
+import { MOVES, poseOf, standing } from './pose.js';
 
 const $ = (id) => document.getElementById(id);
 // the free example characters, if that repo lies next to this one
@@ -33,12 +33,14 @@ const set = {
   dye: '#241f1c',
   stiff: 0.3,
   wind: 0,
+  closed: 0,
 };
 const SKIN = [
   ['Skin', ['tone', 'Tone', 0, 1], ['blood', 'Blood', -1, 1], ['oil', 'Oil', 0, 1], ['pores', 'Pores and lines', 0, 2]],
   ['Water and cold', ['sweat', 'Sweat', 0, 1], ['wet', 'Wet', 0, 1], ['cold', 'Cold', 0, 1]],
 ];
 const EYE = ['Eye', ['iris', 'Colour'], ['pupil', 'Pupil', 0, 1], ['veins', 'Tired', 0, 1], ['tears', 'Tears', 0, 1]];
+const LIDS = ['Eyelids', ['closed', 'Closed', 0, 1]];
 const HAIR = ['Hair', ['dark', 'Brown pigment', 0, 8], ['red', 'Red pigment', 0, 4], ['rough', 'Dryness', 0.2, 0.6], ['wet', 'Wet', 0, 1]];
 const LOCKS = ['Hair', ['dye', 'Colour'], ['stiff', 'Stiffness', 0, 1], ['rough', 'Dryness', 0.2, 0.6], ['wind', 'Wind', 0, 6]];
 const LIGHT = [
@@ -77,8 +79,8 @@ const VIEWS = {
   },
   Hair: { groups: [HAIR], make: () => [], hair: true, cam: { far: 0.42, ...turned(0.4) }, hint: 'A lock of 9,000 strands.' },
   Alex: {
-    groups: [...SKIN, EYE, LOCKS],
-    make: async () => [await loadCharacter(ALEX)],
+    groups: [...SKIN, EYE, LIDS, LOCKS],
+    make: async () => [await loadCharacter(ALEX, { shape: 'shapes/alex.shape' })],
     cam: { far: 0.72, yaw: 0.35, pitch: 0.02 },
     // role, how far from where its bone begins, distance, and from where
     look: {
@@ -92,11 +94,8 @@ const VIEWS = {
     hint: 'Tap to press the skin, drag to turn. Hair and face react to all the sliders and buttons.',
   },
   Sam: {
-    groups: [...SKIN, EYE],
-    make: async () => {
-      const sam = await loadCharacter(SAM);
-      return [{ ...sam, marks: makeHumanMarks(sam) }];
-    },
+    groups: [...SKIN, EYE, LIDS],
+    make: async () => [await loadCharacter(SAM, { shape: 'shapes/sam.shape' })],
     cam: { far: 0.85, yaw: 0.35, pitch: 0.02 },
     look: { Face: ['head', [0, 0.08, 0.05], 0.85, 0.35], Whole: ['hips', [0, -0.1, 0], 3.4, 0.35] },
     hint: 'The other free character: no picture, all of its skin comes from numbers.',
@@ -259,7 +258,7 @@ function boneOf(role) {
   const { joints, extras } = shown.meshes[0];
   return Math.max(0, joints.indexOf(extras.neural_character?.roles?.[role] ?? role));
 }
-// Where a bone begins now, and a little further.
+// Where a bone begins now, and a little further, as the bone is turned.
 function placeOf([role, by]) {
   const { places } = shown.meshes[0],
     j = boneOf(role),
@@ -408,6 +407,7 @@ function update(dt) {
       part = parts[k];
     if (shown.touched) {
       part.look({ ...set, tone: m.tone ?? set.tone });
+      if (shown.view.look) part.eyes({ closed: set.closed, blink: true, within: 0.3 });
       part.hair?.look({ colour: set.dye, rough: set.rough, stiffness: set.stiff });
     }
     const pressed = s.any;
@@ -550,11 +550,12 @@ function press(e) {
   const x = (((e.clientX - box.left) / box.width) * 2 - 1) * t * wide,
     y = (1 - ((e.clientY - box.top) / box.height) * 2) * t;
   const way = unit(look.right.map((r, i) => r * x + look.up[i] * y - look.away[i]));
-  shown.meshes.forEach((m, k) => {
-    const x = shown.view.look ? posed(m, shown.matrices) : m.points,
-      at = meet({ ...m, points: x }, look.eye, way);
-    if (!at) return;
-    const s = shown.state[k],
+  shown.meshes.forEach((_, k) => {
+    const hit = shown.parts[k].pick(look.eye, way);
+    if (!hit) return;
+    const { at } = hit,
+      x = shown.parts[k].points(),
+      s = shown.state[k],
       wideAs = Math.min(0.006, cam.far * 0.04);
     for (let i = 0; i < s.points; i++) {
       const d = Math.hypot(x[3 * i] - at[0], x[3 * i + 1] - at[1], x[3 * i + 2] - at[2]) / wideAs;

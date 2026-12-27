@@ -52,20 +52,6 @@ export function poseOf({ places, up, joints, extras }, turns) {
   return out;
 }
 
-// The points where the bones have them.
-export function posed({ points: x, bones, weights }, m) {
-  const out = new Float32Array(x.length);
-  for (let i = 0; i < x.length; i += 3)
-    for (let k = 0; k < 4; k++) {
-      const w = weights[(4 * i) / 3 + k],
-        o = 12 * bones[(4 * i) / 3 + k];
-      if (w)
-        for (let a = 0; a < 3; a++)
-          out[i + a] += w * (m[o + 4 * a] * x[i] + m[o + 4 * a + 1] * x[i + 1] + m[o + 4 * a + 2] * x[i + 2] + m[o + 4 * a + 3]);
-    }
-  return out;
-}
-
 // What the character does, as seconds -> how far it turns the head (right and left, up and down) and bends its back.
 const swell = (t, long) => Math.sin(Math.PI * Math.min(1, Math.max(0, t / long)));
 export const MOVES = {

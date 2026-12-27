@@ -151,26 +151,3 @@ export function mouth() {
   });
   return same(m, 'skin');
 }
-
-// A character's mesh stays as it is; this one only finds what lies under a finger that points at it.
-export function meet(mesh, from, way) {
-  const { points: x, faces } = mesh;
-  let best = Infinity;
-  for (let f = 0; f < faces.length; f += 3) {
-    const [a, b, c] = [0, 1, 2].map((k) => 3 * faces[f + k]);
-    const e = [0, 1, 2].map((k) => x[b + k] - x[a + k]),
-      g = [0, 1, 2].map((k) => x[c + k] - x[a + k]);
-    const p = [way[1] * g[2] - way[2] * g[1], way[2] * g[0] - way[0] * g[2], way[0] * g[1] - way[1] * g[0]],
-      det = e[0] * p[0] + e[1] * p[1] + e[2] * p[2];
-    if (det < 1e-13) continue;
-    const t = [0, 1, 2].map((k) => from[k] - x[a + k]),
-      u = (t[0] * p[0] + t[1] * p[1] + t[2] * p[2]) / det;
-    if (u < 0 || u > 1) continue;
-    const q = [t[1] * e[2] - t[2] * e[1], t[2] * e[0] - t[0] * e[2], t[0] * e[1] - t[1] * e[0]],
-      v = (way[0] * q[0] + way[1] * q[1] + way[2] * q[2]) / det;
-    if (v < 0 || u + v > 1) continue;
-    const d = (g[0] * q[0] + g[1] * q[1] + g[2] * q[2]) / det;
-    if (d > 0 && d < best) best = d;
-  }
-  return best < Infinity ? from.map((o, k) => o + best * way[k]) : null;
-}
