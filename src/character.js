@@ -43,6 +43,7 @@ struct Part { colour: vec4f, more: vec4f, paint: vec4f }   // of fabric: colour,
 struct In {
   @location(0) at: vec3f, @location(1) normal: vec3f, @location(2) home: vec3f, @location(3) homeNormal: vec3f, @location(4) k: vec4u, @location(5) w: vec4f,
   @location(6) shape: vec4f, @location(7) marks: vec4f, @location(8) values: vec4f, @location(9) uv: vec2f,
+  @location(10) dent: vec3f,
 }
 struct Out {
   @builtin(position) clip: vec4f, @location(0) at: vec3f, @location(1) normal: vec3f, @location(2) home: vec3f, @location(3) homeNormal: vec3f,
@@ -58,7 +59,7 @@ fn follow(k: vec4u, w: vec4f) -> Rows {
 }
 fn carried(m: Rows, p: vec4f) -> vec3f { return vec3f(dot(m.a, p), dot(m.b, p), dot(m.c, p)); }
 @vertex fn body(i: In) -> Out {
-  let m = follow(i.k, i.w); let p = carried(m, vec4f(i.at, 1));
+  let m = follow(i.k, i.w); let p = carried(m, vec4f(i.at + i.dent, 1));
   return Out(scene.view * vec4f(p, 1), p, carried(m, vec4f(i.normal, 0)), i.home, i.homeNormal, i.shape, i.marks, i.values, -m.b.xyz,
     vec3f(m.a.x, m.b.x, m.c.x), vec3f(m.a.y, m.b.y, m.c.y), vec3f(m.a.z, m.b.z, m.c.z), i.uv);
 }
@@ -127,7 +128,8 @@ const AT = { arrayStride: 24, attributes: [attribute(0, 'float32x3'), attribute(
   HOME = { arrayStride: 24, attributes: [attribute(2, 'float32x3'), attribute(3, 'float32x3', 12)] },
   HANG = { arrayStride: 16, attributes: [attribute(4, 'uint16x4'), attribute(5, 'unorm16x4', 8)] },
   MORE = [6, 7, 8].map((l) => ({ arrayStride: 16, attributes: [attribute(l, 'float32x4')] })),
-  UV = { arrayStride: 8, attributes: [attribute(9, 'float32x2')] };
+  UV = { arrayStride: 8, attributes: [attribute(9, 'float32x2')] },
+  DENT = { arrayStride: 12, attributes: [attribute(10, 'float32x3')] };
 
 // The middle between the eyes, and how far they are apart; undefined without two eyes.
 function faceOf(eyeballs) {
@@ -399,6 +401,7 @@ export async function createCharacter(device, options, mesh) {
     marks: filled(device, marks, U.VERTEX),
     values: filled(device, values, U.VERTEX),
     uv: filled(device, uv, U.VERTEX),
+    dents: filled(device, new Float32Array(3 * n), U.VERTEX),
     faces: filled(device, faces, U.INDEX),
     bones: device.createBuffer({ size: Math.max(bonesUsed, mesh.joints?.length || 0) * 48, usage: U.STORAGE | U.COPY_DST }),
     look: device.createBuffer({ size: 64, usage: U.UNIFORM | U.COPY_DST }),
@@ -464,7 +467,7 @@ export async function createCharacter(device, options, mesh) {
   const pipeline = (entryPoint, groups, cullMode, vertex = 'body') =>
     device.createRenderPipelineAsync({
       layout: device.createPipelineLayout({ bindGroupLayouts: groups }),
-      vertex: { module: code, entryPoint: vertex, buffers: vertex === 'body' ? [AT, HOME, HANG, ...MORE, UV] : [AT, HANG, MORE[0]] },
+      vertex: { module: code, entryPoint: vertex, buffers: vertex === 'body' ? [AT, HOME, HANG, ...MORE, UV, DENT] : [AT, HANG, MORE[0]] },
       fragment: { module: code, entryPoint, targets: [{ format, ...(vertex === 'body' ? {} : { blend: over }) }] },
       primitive: { cullMode },
       multisample: { count: samples },
@@ -498,6 +501,7 @@ export async function createCharacter(device, options, mesh) {
     strands = await createHair(device, { ...options, stage }, { thickness, face: faceOf(eyeballs), ...hair, stops, bones: buffers.bones });
   }
 
+  let pressed = { buffer: buffers.dents }; // where the dents are read from
   let shade = null;
   const scalpColour = () => {
     if (!strands) return [1, 1, 1];
@@ -527,6 +531,19 @@ export async function createCharacter(device, options, mesh) {
       device.queue.writeBuffer(buffers.at, 0, interleave(x, by ? normals || remake(x, movedNormals) : homeNormals, now));
       for (const p of parts) if (p.lashes) device.queue.writeBuffer(p.memory[0], 0, p.lashes.at(x, p.line));
       strands?.moves?.offset(by);
+    },
+    // How far something presses the skin in, metres, n x 3 as offset, but without another shape for the light: an array, or { buffer, offset, size } on the
+    // card, as NeuralCloth gives it. null: none
+    dents(given) {
+      const there = given?.buffer instanceof GPUBuffer; // an array has a buffer too, but not on the card
+      pressed = there ? given : { buffer: buffers.dents };
+      if (!there) device.queue.writeBuffer(buffers.dents, 0, given ? Float32Array.from(given) : new Float32Array(3 * n));
+    },
+    // What lies under clothes is not drawn: triangles of which all three points are named here, one yes or no for every point. null: everything is drawn
+    hide(points) {
+      const seen = faces.slice();
+      if (points) for (let f = 0; f < seen.length; f += 3) if (points[seen[f]] && points[seen[f + 1]] && points[seen[f + 2]]) seen.fill(0, f, f + 3);
+      device.queue.writeBuffer(buffers.faces, 0, seen);
     },
     // blood -1 to 1, sweat, wet, cold 0 to 1: a number, or one for every point. What is not named stays. hairWet: 0 to 1; without it hair is as wet as the scalp.
     // wind: metres per second, [x, y, z], for the hair
@@ -566,7 +583,11 @@ export async function createCharacter(device, options, mesh) {
       for (const p of parts)
         if (p.cloth) {
           const c = Object.assign(p.cloth, given.fabric?.[p.name]);
-          device.queue.writeBuffer(p.uniform, 0, new Float32Array([...colourOf(c.colour), c.rough, c.fuzz, c.thread, 0, 0, ...p.paint]));
+          device.queue.writeBuffer(
+            p.uniform,
+            0,
+            new Float32Array([...colourOf(c.colour), c.rough, c.fuzz, Math.max(c.thread, 1e-5), 0, 0, ...p.paint]),
+          );
         }
     },
     prepare(encoder, frame) {
@@ -591,6 +612,7 @@ export async function createCharacter(device, options, mesh) {
       [buffers.at, buffers.home, buffers.hang, buffers.shape, buffers.marks, buffers.values, buffers.uv].forEach((b, i) =>
         pass.setVertexBuffer(i, b),
       );
+      pass.setVertexBuffer(7, pressed.buffer, pressed.offset ?? 0, pressed.size);
       pass.setIndexBuffer(buffers.faces, 'uint32');
       for (const p of solid) {
         pass.setPipeline(pipes[p.kind]);

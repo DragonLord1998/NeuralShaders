@@ -40,12 +40,22 @@ character.values({ wind: [2, 0, 0] });           // metres per second, for the h
 character.values({ boxes, floor: 0 });           // sofa, bed and floor, for the hair to lie on
 character.pose(matrices);                        // 12 numbers for each bone: rows of 3 x 4
 character.offset(points);                        // metres, added before the bones move the points
+character.dents(clothes.dents);                  // where clothes press the skin in: an array, or a buffer on the card
+character.hide(clothes.hidden);                  // skin under clothes that need not be drawn
 
 character.prepare(encoder, frame);               // moves the hair and draws the shadow map, before the picture
 character.draw(pass, frame);                     // into a pass that is already open
 ```
 
-`createFabric` (points anew in every picture) and `createHair` offer the same `prepare`, `draw` and `destroy`. `frame = { time, dt, view, eye, width, height, light, casters }` is described in [how the parts fit together](https://github.com/DragonLord1998/NeuralStudio/blob/main/docs/how-the-parts-fit.md). Additions to it:
+`createFabric` draws clothes, with points that arrive anew in every picture, or straight from the graphics card, where [NeuralCloth](https://github.com/DragonLord1998/NeuralCloth) moves them:
+
+```js
+const { home, faces, parts, drawn, wet } = clothes;
+const fabric = await createFabric(device, { format, depth: 'depth24plus', samples: 4 }, { points: home, faces, parts, drawn, wet });
+fabric.around(middleOfTheBody, 1.1);             // metres; a ball that the clothes lie in, for their shadow
+```
+
+It and `createHair` offer the same `prepare`, `draw` and `destroy`. `frame = { time, dt, view, eye, width, height, light, casters }` is described in [how the parts fit together](https://github.com/DragonLord1998/NeuralStudio/blob/main/docs/how-the-parts-fit.md). Additions to it:
 
 - `light.to` is a direction towards the lamp. A `colour` of 1 makes a white, matt surface that faces the lamp look 1. `light.fill` and `light.back`, each `{ to, colour }`, replace the two weak lamps that otherwise go along with the camera.
 - `casters` are called as `(pass, matrix)`; `matrix` leads from the room to the shadow map (`depth32float`, one sample). Every part has such a function, `part.cast`, to be put into the list for the others.
@@ -165,6 +175,7 @@ To move the hair of Alex, 440 guides with 14,000 strands, takes 1.5 ms on the sa
 - Nails must be marked in the mesh; there is no finder for them, so Sam has none.
 - `offset(points)` works out the normals on the processor. For soft bodies that move all the time do that in a worker, with `normalMaker(mesh)(points of the mesh + offset)`, and give them along: `offset(points, normals)`.
 - Hair does not touch other hair, nor clothes that are not part of the character, nor hands. Furniture is boxes only, the eight nearest, and a pillow has the shape of its box. Only the guides are kept out of the body; a single strand can still cut through a shoulder. Ends that a shoulder holds up may bristle for a moment.
+- Dents move the skin, but do not change how light falls on it.
 - Lashes throw no shadow, and lids do not follow the eyes.
 - Freckles, moles, scars, beards and make-up are left to a colour map of your own.
 

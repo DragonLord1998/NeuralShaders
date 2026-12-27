@@ -361,6 +361,30 @@ export async function run(print) {
     `normals that are given along are taken as they are: brightness ${f(given.light)} as before (${f(swollen.light)}), ${f(inward.light)} when they point inwards`,
   );
   body.offset(null);
+  {
+    body.dents(mesh.points.map((v) => 0.1 * v));
+    const dentedOut = measured(await see({}));
+    const onCard = device.createBuffer({ size: 4 * mesh.points.length + 64, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(
+      onCard,
+      64,
+      Float32Array.from(mesh.points, (v) => 0.1 * v),
+    );
+    body.dents({ buffer: onCard, offset: 64, size: 4 * mesh.points.length });
+    const fromCard = measured(await see({}));
+    body.dents(null);
+    check(
+      dentedOut.n === swollen.n && fromCard.n === swollen.n && measured(await see({})).n === dryAll.n,
+      'dents move the points as an offset does, from an array and from the card, and go away again',
+    );
+    body.hide(Array.from({ length: mesh.points.length / 3 }, (_, i) => mesh.points[3 * i] < 0));
+    const half = measured(await see({}));
+    body.hide(null);
+    check(
+      half.n < 0.6 * dryAll.n && half.n > 0.4 * dryAll.n && measured(await see({})).n === dryAll.n,
+      'what lies under clothes can be left out, and comes back',
+    );
+  }
 
   // a map of one's own: left half grey (nothing changes), right half darker
   const map = new OffscreenCanvas(64, 64),
@@ -729,6 +753,30 @@ export async function run(print) {
   cloth.values({ wet: 1 });
   const wetCloth = measured(await picture([cloth], frameOf({ high: 0.12 })));
   check(wetCloth.light < 0.8 * dryCloth.light, `wet linen is darker: ${f(wetCloth.light)} against ${f(dryCloth.light)}`);
+
+  {
+    // the same from the card, as clothes that are simulated there
+    cloth.values({ wet: 0 });
+    const looks = (part) => picture([part], frameOf({ high: 0.12 })),
+      own = await looks(cloth),
+      card = device.createBuffer({ size: 256, usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST });
+    device.queue.writeBuffer(card, 32, Float32Array.from([0, 1, 2, 3].flatMap((i) => [...flat.points.subarray(3 * i, 3 * i + 3), 0, 0, 1])));
+    const there = await kit.createFabric(device, OPTIONS, {
+      ...flat,
+      drawn: { buffer: card, offset: 32, size: 96 },
+      wet: { buffer: card, offset: 128, size: 16 },
+    });
+    there.around([0, 0, 0], 0.08);
+    const same = measured(await looks(there)),
+      soaked = device.queue.writeBuffer(card, 128, Float32Array.of(1, 1, 1, 1)) || measured(await looks(there));
+    check(
+      same.n === measured(own).n && Math.abs(same.light / measured(own).light - 1) < 1e-3 && Math.abs(soaked.light / wetCloth.light - 1) < 1e-3,
+      `fabric can be drawn from a buffer that others fill: ${f(same.light)} as before (${f(measured(own).light)}), wet ${f(soaked.light)} (${f(wetCloth.light)})`,
+    );
+    there.look(0, { thread: 0 });
+    check(measured(await looks(there)).light > 0, 'and a fabric without threads, like felt, is drawn as well');
+    there.destroy();
+  }
 
   // 7. together in one open pass, each in the shadow of the other
   cloth.values({ wet: 0 });

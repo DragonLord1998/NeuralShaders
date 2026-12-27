@@ -2,6 +2,12 @@
 //
 //   const fabric = await createFabric(device, { format, depth, samples }, { points, faces, parts: [['cotton', '#335577', 0, 900]] });
 //   fabric.points(positions); fabric.prepare(encoder, frame); fabric.draw(pass, frame);
+//
+// Or from the graphics card itself, as NeuralCloth moves them there:
+//
+//   const { home, faces, parts, drawn, wet } = clothes;
+//   const fabric = await createFabric(device, options, { points: home, faces, parts, drawn, wet });
+//   fabric.around([x, y, z], 1.1);     // instead of points(): a ball that the clothes lie in, for their shadow
 import { DEPTH, Stage, colourOf, filled, sceneCode, shader } from './stage.js';
 import { fabric } from './fabric.wgsl.js';
 import { normalMaker } from './mesh.js';
@@ -11,12 +17,20 @@ const FABRICS = {
   cotton: [0.72, 0.4, 0.0007],
   linen: [0.7, 0.25, 0.0012],
   denim: [0.75, 0.3, 0.001],
-  wool: [0.85, 1.0, 0.002],
-  knit: [0.85, 0.9, 0.003],
+  canvas: [0.8, 0.2, 0.0015],
+  flannel: [0.85, 0.9, 0.001],
   jersey: [0.75, 0.6, 0.0006],
+  rib: [0.8, 0.6, 0.002],
+  knit: [0.85, 0.9, 0.003],
+  fleece: [0.9, 1.0, 0.0015],
+  wool: [0.85, 1.0, 0.002],
+  felt: [0.95, 1.0, 0],
   silk: [0.36, 0.05, 0.0003],
   satin: [0.32, 0.05, 0.0003],
+  velvet: [0.8, 1.0, 0],
   leather: [0.42, 0.0, 0.004],
+  nylon: [0.45, 0.05, 0.0004],
+  neoprene: [0.6, 0.1, 0],
 };
 
 export const fabricCode =
@@ -50,6 +64,7 @@ const pair = (a, b) => ({
 });
 
 // mesh: { points (n x 3) as cut and sewn, faces (m x 3), parts: [[fabric, colour, from, to]] }; colours are '#rrggbb' or linear [r, g, b]
+// drawn, wet: where the points are now and how wet they are, if that is on the card already: { buffer, offset, size }, 6 and 1 floats for each point
 export async function createFabric(device, options, mesh) {
   const { format, depth = 'depth24plus', samples = 4 } = options,
     n = mesh.points.length / 3,
@@ -106,6 +121,9 @@ export async function createFabric(device, options, mesh) {
       depthStencil: { format: DEPTH, depthWriteEnabled: true, depthCompare: 'less', depthBias: 2, depthBiasSlopeScale: 2 },
     }),
   ]);
+  // what is drawn from: buffers of its own, or those that somebody else fills
+  const from = [mesh.drawn, null, mesh.wet].map((given, i) => given || { buffer: [buffers.at, buffers.home, buffers.wet][i], offset: 0 });
+  const feed = (pass, slot, { buffer, offset = 0, size }) => pass.setVertexBuffer(slot, buffer, offset, size);
   let middle, size;
   const measure = (x) => {
     const lo = [9e9, 9e9, 9e9],
@@ -119,8 +137,14 @@ export async function createFabric(device, options, mesh) {
   };
   const cloth = {
     points(x) {
+      if (mesh.drawn) throw new Error('these clothes are drawn from a buffer; say with around() where they are');
       device.queue.writeBuffer(buffers.at, 0, join(x));
       measure(x);
+    },
+    // a ball that all of it lies in, metres
+    around(centre, radius) {
+      middle = [...centre];
+      size = radius;
     },
     // how wet, 0 to 1: a number, or one for every point
     values({ wet = 0 }) {
@@ -130,7 +154,7 @@ export async function createFabric(device, options, mesh) {
     look(part, given = {}) {
       const p = parts[part],
         c = Object.assign(p.cloth, given);
-      device.queue.writeBuffer(p.uniform, 0, new Float32Array([...colourOf(c.colour), c.rough, c.fuzz, c.thread, 0, 0]));
+      device.queue.writeBuffer(p.uniform, 0, new Float32Array([...colourOf(c.colour), c.rough, c.fuzz, Math.max(c.thread, 1e-5), 0, 0]));
     },
     prepare(encoder, frame) {
       stage.prepare(encoder, frame, middle, size, cloth.cast);
@@ -138,14 +162,14 @@ export async function createFabric(device, options, mesh) {
     cast(pass, matrix) {
       pass.setPipeline(castPipe);
       stage.castFrom(pass, matrix);
-      pass.setVertexBuffer(0, buffers.at);
+      feed(pass, 0, from[0]);
       pass.setIndexBuffer(buffers.faces, 'uint32');
       pass.drawIndexed(faces.length);
     },
     draw(pass) {
       pass.setPipeline(pipe);
       pass.setBindGroup(0, stage.group);
-      [buffers.at, buffers.home, buffers.wet].forEach((b, i) => pass.setVertexBuffer(i, b));
+      from.forEach((b, i) => feed(pass, i, b));
       pass.setIndexBuffer(buffers.faces, 'uint32');
       for (const p of parts) {
         pass.setBindGroup(1, p.group);
