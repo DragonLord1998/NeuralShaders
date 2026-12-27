@@ -1,4 +1,4 @@
-// A face made from numbers, to test eyelids: a ball with an almond shaped hole in front of each eye. Bones: 0 neck, 1 head.
+// A face made from numbers, to test eyelids: a ball with an almond shaped hole in front of each eye. Bones: 0 neck, 1 head, 2 and 3 the eyes.
 import { ball } from '../demo/shapes.js';
 
 const EYES = 0.031, // metres from the middle to each eye
@@ -50,16 +50,18 @@ export function face() {
     const one = ball(BALL, 'eyes', [side * EYES, 0, 0], 24);
     add(one.points, one.faces, 'eyes');
   }
-  const n = points.length / 3;
+  const n = points.length / 3,
+    first = x.length / 3, // of the eyes
+    boneOf = (i) => (i < first ? 1 : points[3 * i] > 0 ? 2 : 3);
   return {
     points: Float32Array.from(points),
     faces: Uint32Array.from(faces),
     parts: [parts[0], ['eyes', parts[1][1], parts[2][2]]],
     colours: {},
-    joints: ['neck', 'head'],
-    places: Float32Array.of(0, -0.1, 0, 0, -0.02, -0.02),
-    up: [-1, 0],
-    bones: Uint16Array.from({ length: 4 * n }, (_, i) => (i % 4 ? 0 : 1)),
+    joints: ['neck', 'head', 'eye_l', 'eye_r'],
+    places: Float32Array.of(0, -0.1, 0, 0, -0.02, -0.02, EYES, 0, 0, -EYES, 0, 0),
+    up: [-1, 0, 1, 1],
+    bones: Uint16Array.from({ length: 4 * n }, (_, i) => (i % 4 ? 0 : boneOf(i / 4))),
     weights: Float32Array.from({ length: 4 * n }, (_, i) => (i % 4 ? 0 : 1)),
     extras: { neural_character: { version: 1, roles: { head: 'head', neck: 'neck' } } },
   };

@@ -8,7 +8,7 @@ Plain WGSL and ES modules: no build step, no dependencies. Use the pieces of sha
 
 - [x] Skin from the lightest to the darkest, coloured by melanin and blood, with light that travels inside it, pores, oil, and redness that comes and goes
 - [x] Eyes with a clear front, a moist film and the shade of the lids, lips, nails, and lashes as fine lines
-- [x] Eyelids that blink and close, also for faces that have none that move
+- [x] Eyelids that blink, close and go along with the eyes, also for faces that have none that move
 - [x] Hair that moves on the graphics card: it swings, lies on head, neck and shoulders, blows in the wind, hangs in strands when wet, and comes to rest
 - [x] The colour picture of a character, which still flushes, pales and changes its tone as skin does
 - [x] Sweat from a sheen to beads and running drops, wet skin and wet hair
@@ -71,12 +71,12 @@ It and `createHair` offer the same `prepare`, `draw` and `destroy`. `frame = { t
 
 #### Eyelids
 
-If a face has eyes, but no bones for lids, `createCharacter` finds from its shape where each eye is open, and adds three bones for each eye that no file and no engine has to know about. The rims turn round the eyeball until they meet, and lashes and the skin above follow. `character.eyes({ closed, blink, within })`:
+If a face has eyes, but no bones for lids, `createCharacter` finds from its shape where each eye is open, and adds five bones for each eye that no file and no engine has to know about. The rims turn round the eyeball until they meet, and lashes and the skin above follow. `character.eyes({ closed, blink, within })`:
 
 - `closed` is where the lids should be, 0 open to 1 shut. Eyes fall shut in 2.2 s and open again in 0.7 s; `within` names other seconds, 0 is at once.
 - `blink: true` lets them blink every two to eight seconds, not while they are shut.
 
-The time comes from `frame.dt`. Without a call they stay open. `createCharacter(device, { lids: false, ... }, mesh)` leaves them out.
+The time comes from `frame.dt`. Without a call they stay open. If the eyes have bones of their own and look up or down, the upper lid goes 0.8 of the way along, the lower one a third, as far as lids can. `createCharacter(device, { lids: false, ... }, mesh)` leaves them out.
 
 #### Touch
 
@@ -187,7 +187,7 @@ This opens a real Chrome without a window; to use one that is installed already:
 - never more light comes out than went in: skin sends back at most 74 % of a lamp's light, whether dry, oily, sweaty or wet
 - wet skin is darker, fuller in colour and shinier, flushed skin redder, pale skin lighter; beads, running drops and goosebumps are there; an ear glows red against the light
 - values for single points, bones, offsets and a colour map do what they should; skin and cloth, drawn into one open pass, throw shadows on each other
-- lids cover the eyes of Alex, Sam and a face of numbers when they are closed, and leave an open face as it was; blinks and sleep take the time they should; a ray meets the closed lid in front of the eye; bones may come in another order
+- lids cover the eyes of Alex, Sam and a face of numbers when they are closed, leave an open face as it was, and go along when the eyes look up or down; blinks and sleep take the time they should; a ray meets the closed lid in front of the eye; bones may come in another order
 - a character file is read with its picture, marks and hair, and with its shape file, but not with that of another; the shape files in this repo belong to the characters as they are now
 - the shade of hair and of a loose net makes skin darker, not redder, and lies evenly on the neck of Alex
 - the picture of a character keeps its colours and still flushes; lashes take the same light from near and from afar
@@ -213,7 +213,7 @@ To move the hair of Alex, 440 guides with 14,000 strands, takes 1.5 ms on the sa
 - `offset(points)` works out the normals on the processor. For soft bodies that move all the time do that in a worker, with `normalMaker(mesh)(points of the mesh + offset)`, and give them along: `offset(points, normals)`.
 - Hair does not touch other hair, nor clothes that are not part of the character, nor hands. Furniture is boxes only, the eight nearest, and a pillow has the shape of its box. Only the guides are kept out of the body; a single strand can still cut through a shoulder. Ends that a shoulder holds up may bristle for a moment.
 - Dents move the skin, but do not change how light falls on it.
-- Lashes throw no shadow, and lids do not follow the eyes when these look up or down. Lids move, but cheeks and brows do not go along.
+- Lashes throw no shadow. Lids move, but cheeks and brows do not go along.
 - How much hair shades the skin under it is worked out for hair as it was combed; when it swings aside, its real shadow goes along, but not this softer one.
 - Freckles, moles, scars, beards and make-up are left to a colour map of your own.
 

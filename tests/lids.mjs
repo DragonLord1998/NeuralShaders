@@ -25,14 +25,28 @@ const hangOf = ({ bones, weights }) => {
   return out;
 };
 
+// a point turned about the axis from side to side: positive looks down
+const tilted = ([x, y, z], a) => [x, Math.cos(a) * y - Math.sin(a) * z, Math.sin(a) * y + Math.cos(a) * z];
+// a bone that turns by a round c, which itself is carried to another place
+const tilt = (a, c = [0, 0, 0], to = c) => {
+  const by = tilted(c, a),
+    [cos, sin] = [Math.cos(a), Math.sin(a)];
+  return [1, 0, 0, to[0] - by[0], 0, cos, -sin, to[1] - by[1], 0, sin, cos, to[2] - by[2]];
+};
+
 function test(name, mesh) {
   const before = [mesh.weights, mesh.bones].map((v) => v.slice()),
     lids = lidsOf(mesh);
   if (!lids) return check(false, `${name}: no lids`);
   const { joints, weights } = lids.mesh,
     hang = hangOf(lids.mesh),
-    at = (closed) => {
+    // down: radians that the eyes look down; nod: that the whole head does
+    at = (closed, down = 0, nod = 0) => {
       const m = whole(joints.length);
+      for (let j = 0; j < lids.first; j++) {
+        const eye = lids.eyes.find(({ bone }) => bone === j);
+        m.set(eye ? tilt(nod + down, eye.c, tilted(eye.c, nod)) : tilt(nod), 12 * j);
+      }
       lids.turn(m, closed);
       return pointsOf(mesh.points, hang, m);
     };
@@ -42,40 +56,74 @@ function test(name, mesh) {
         mesh.parts.filter(([p]) => /eye/i.test(p) && !/lash|brow|lid/i.test(p)).flatMap(([, a, b]) => [...mesh.faces.subarray(3 * a, 3 * b)]),
       ),
     ];
-  // from how many of these directions, all of them in the opening or close to it, does one see an eyeball with no skin in front of it?
+  // the balls of the eyes, and what is in front of them
+  const sizes = lids.eyes.map(({ c }) => {
+    const far = balls.map((i) => Math.hypot(...c.map((v, k) => mesh.points[3 * i + k] - v))).filter((r) => r < 0.02);
+    return far.sort((a, b) => a - b)[far.length >> 1];
+  });
+  const close = lids.eyes.map(({ c }) =>
+    skin.filter((_, k) => {
+      const f = 3 * Math.floor(k / 3);
+      return [0, 1, 2].some((q) => Math.hypot(...c.map((v, a) => mesh.points[3 * skin[f + q] + a] - v)) < 0.03);
+    }),
+  );
+  // is there no skin in front of the ball of eye e, s radians to the side and a upwards? nod: how the head is turned
+  const free = (x, e, s, a, nod = 0) => {
+    const way = tilted([Math.sin(s), Math.cos(s) * Math.sin(a), Math.cos(s) * Math.cos(a)], nod),
+      from = tilted(lids.eyes[e].c, nod).map((v, k) => v + 0.04 * way[k]),
+      hit = rayMeets(
+        x,
+        close[e],
+        hang,
+        from,
+        way.map((v) => -v),
+      );
+    return !hit || 0.04 - hit.far < sizes[e];
+  };
+  // from how many directions, all of them in the opening or close to it, does one see the eyeball?
   const open = (x) =>
-    lids.eyes.map(({ c }) => {
-      const far = balls.map((i) => Math.hypot(...c.map((v, k) => mesh.points[3 * i + k] - v))).filter((r) => r < 0.02),
-        ball = far.sort((a, b) => a - b)[far.length >> 1],
-        near = skin.filter((_, k) => {
-          const f = 3 * Math.floor(k / 3);
-          return [0, 1, 2].some((q) => Math.hypot(...c.map((v, a) => x[3 * skin[f + q] + a] - v)) < 0.03);
-        });
-      let free = 0;
-      for (let s = -0.5; s <= 0.501; s += 0.1)
-        for (let a = -0.3; a <= 0.301; a += 0.05) {
-          const way = [Math.sin(s), Math.cos(s) * Math.sin(a), Math.cos(s) * Math.cos(a)],
-            hit = rayMeets(
-              x,
-              near,
-              hang,
-              c.map((v, k) => v + 0.04 * way[k]),
-              way.map((v) => -v),
-            );
-          if (!hit || 0.04 - hit.far < ball) free++;
-        }
-      return free;
+    lids.eyes.map((_, e) => {
+      let many = 0;
+      for (let s = -0.5; s <= 0.501; s += 0.1) for (let a = -0.3; a <= 0.301; a += 0.05) many += free(x, e, s, a);
+      return many;
+    });
+  // where the lower and the upper rim stand in the middle of each eye, in radians above straight ahead
+  const rims = (x, nod = 0) =>
+    lids.eyes.map((_, e) => {
+      // the longest piece that ends on both sides: above the brow a ray meets nothing either
+      let [best, from] = [[0, 0], null];
+      for (let a = -0.8, was = true; a <= 0.8; a += 0.01) {
+        const now = free(x, e, 0, a, nod);
+        if (now && !was) from = a;
+        if (!now && was && from !== null && a - from > best[1] - best[0]) best = [from, a];
+        was = now;
+      }
+      return best;
     });
   const now = at(0),
     off = now.reduce((most, v, i) => Math.max(most, Math.abs(v - mesh.points[i])), 0),
     [wide, half, shut] = [0, 0.5, 1].map((c) => open(at(c)));
   check(
-    off < 5e-5 && joints.length === mesh.joints.length + 6 && lids.mesh.places.length === 3 * joints.length,
+    off < 5e-5 && joints.length === mesh.joints.length + 10 && lids.mesh.places.length === 3 * joints.length,
     `${name}: open eyes leave the face as it was (${(1000 * off).toFixed(3)} mm)`,
   );
   check(
     wide.every((v) => v > 20) && half.every((v, k) => v < wide[k]) && shut.every((v) => v === 0),
     `${name}: the eyeballs are free in ${wide.join(' and ')} directions, half way in ${half.join(' and ')}, closed in ${shut.join(' and ')}`,
+  );
+  // eyes that look up and down
+  const rest = rims(at(0)),
+    way = (down, nod = 0) => rims(at(0, down, nod), nod).map((e, k) => e.map((v, l) => rest[k][l] - v)), // how far the rims have gone down
+    [below, above, bowed] = [way(0.35), way(-0.35), way(0.35, 0.6)],
+    text = (list) => list[0].map((v) => ((180 / Math.PI) * v).toFixed(0)).join(' and ');
+  check(
+    below.every(([l, u]) => l > 0.07 && l < 0.17 && u > 0.2 && u < 0.36) && above.every(([l, u]) => l < -0.05 && l > -0.14 && u < -0.14 && u > -0.33),
+    `${name}: when the eyes look 20 degrees down, the lower and the upper rim go ${text(below)} degrees along, and ${text(above)} when they look up`,
+  );
+  check(
+    bowed.every((e, k) => e.every((v, l) => Math.abs(v - below[k][l]) < 0.021)) &&
+      [-0.35, 0.35].every((down) => open(at(1, down)).every((v) => v === 0)),
+    `${name}: a bowed head changes nothing about that, and closed lids cover them wherever they look`,
   );
   let sum = 0;
   for (let i = 0; i < weights.length; i += 4) sum = Math.max(sum, Math.abs(1 - weights[i] - weights[i + 1] - weights[i + 2] - weights[i + 3]));

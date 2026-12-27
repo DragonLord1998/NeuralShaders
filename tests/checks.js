@@ -531,8 +531,8 @@ export async function run(print) {
     `lids close over the eyes: their colour shows in ${open} pixels, on the way in ${falling}, closed in ${closed}, open again in ${awake}`,
   );
   check(
-    onEye.bone === 1 && onLid.bone === 1 && Math.abs(onEye.far - 0.988) < 2e-4 && onEye.far - onLid.far > 2e-4,
-    `a finger meets the eye ${f(1000 * (1 - onEye.far), 1)} mm from its middle and the closed lid at ${f(1000 * (1 - onLid.far), 1)} mm, both on the head`,
+    onEye.bone === 2 && onLid.bone === 1 && Math.abs(onEye.far - 0.988) < 2e-4 && onEye.far - onLid.far > 2e-4,
+    `a finger meets the eye ${f(1000 * (1 - onEye.far), 1)} mm from its middle and the closed lid at ${f(1000 * (1 - onLid.far), 1)} mm; one belongs to the eye, the other to the head`,
   );
   // bones in another order than in the file, and by their names
   const shifted = Float32Array.of(...[1, 0, 0, 0.03, 0, 1, 0, 0, 0, 0, 1, 0], ...[1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]);
