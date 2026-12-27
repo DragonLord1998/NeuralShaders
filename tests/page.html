@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>NeuralShaders: tests</title>
+<link rel="icon" href="data:," />
+<pre id="out">running …</pre>
+<script type="module">
+  import { run } from './checks.js';
+  const out = document.getElementById('out');
+  run((line) => (out.textContent += '\n' + line)).then(
+    (result) => (window.result = result),
+    (e) => (window.result = { ok: false, lines: ['stopped: ' + (e.stack || e.message)] }),
+  );
+</script>

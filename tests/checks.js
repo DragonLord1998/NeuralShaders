@@ -1,0 +1,500 @@
+// The checks that need a graphics card. Every picture is measured in linear light, before it is made ready for the screen.
+import * as kit from '../src/index.js';
+import { ball, ear, finger } from '../demo/shapes.js';
+
+const SIZE = 384;
+let device;
+
+// ---- helpers ----
+async function compute(code, input, outputs, entries = []) {
+  const module = device.createShaderModule({ code });
+  const bad = (await module.getCompilationInfo()).messages.find((m) => m.type === 'error');
+  if (bad) throw Error(`line ${bad.lineNum}: ${bad.message}`);
+  const pipe = await device.createComputePipelineAsync({ layout: 'auto', compute: { module } });
+  const U = GPUBufferUsage,
+    from = device.createBuffer({ size: input.byteLength, usage: U.STORAGE | U.COPY_DST }),
+    to = device.createBuffer({ size: outputs * 4, usage: U.STORAGE | U.COPY_SRC }),
+    read = device.createBuffer({ size: outputs * 4, usage: U.MAP_READ | U.COPY_DST });
+  device.queue.writeBuffer(from, 0, input);
+  const all = [{ binding: 0, resource: { buffer: from } }, { binding: 1, resource: { buffer: to } }, ...entries];
+  const e = device.createCommandEncoder(),
+    p = e.beginComputePass();
+  p.setPipeline(pipe);
+  p.setBindGroup(0, device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: all }));
+  p.dispatchWorkgroups(input.length / 4);
+  p.end();
+  e.copyBufferToBuffer(to, 0, read, 0, outputs * 4);
+  device.queue.submit([e.finish()]);
+  await read.mapAsync(GPUMapMode.READ);
+  return new Float32Array(read.getMappedRange().slice(0));
+}
+const COMPUTE = /* wgsl */ `
+@group(0) @binding(0) var<storage, read> given: array<vec4f>;
+@group(0) @binding(1) var<storage, read_write> made: array<vec4f>;
+`;
+
+const half = (h) => {
+  const e = (h >> 10) & 31,
+    f = h & 1023,
+    v = e === 0 ? f * 2 ** -24 : e === 31 ? (f ? NaN : Infinity) : (1 + f / 1024) * 2 ** (e - 15);
+  return h & 0x8000 ? -v : v;
+};
+const LIGHT = {
+  to: [0.5, 0.55, 0.67],
+  colour: [1, 1, 1],
+  around: [0.2, 0.2, 0.2],
+  fill: { to: [1, 0, 0], colour: [0, 0, 0] },
+  back: { to: [0, 0, -1], colour: [0, 0, 0] },
+};
+const OPTIONS = { format: 'rgba16float', depth: 'depth24plus', samples: 4, shadow: 1024 };
+// looks along -z at the origin from `far` metres; the picture is `high` metres high there
+function frameOf({ far = 1, high = 0.1, light = {}, time = 1, casters, size = SIZE } = {}) {
+  const t = high / 2 / far,
+    near = far * 0.2,
+    end = far * 4,
+    a = end / (near - end);
+  const view = new Float32Array([1 / t, 0, 0, 0, 0, 1 / t, 0, 0, 0, 0, a, -1, 0, 0, a * -far + (near * end) / (near - end), far]);
+  return { view, eye: [0, 0, far], time, dt: 0.016, width: size, height: size, light: { ...LIGHT, ...light }, casters };
+}
+async function picture(parts, frame, { format = 'rgba16float', depthFormat = 'depth24plus', size = SIZE } = {}) {
+  const T = GPUTextureUsage,
+    texture = (f, sampleCount, usage) => device.createTexture({ size: [size, size], format: f, sampleCount, usage });
+  const many = texture(format, 4, T.RENDER_ATTACHMENT),
+    depth = texture(depthFormat, 4, T.RENDER_ATTACHMENT),
+    one = texture(format, 1, T.RENDER_ATTACHMENT | T.COPY_SRC);
+  const e = device.createCommandEncoder();
+  for (const p of parts) p.prepare(e, frame);
+  const pass = e.beginRenderPass({
+    colorAttachments: [{ view: many.createView(), resolveTarget: one.createView(), loadOp: 'clear', storeOp: 'discard', clearValue: [0, 0, 0, 0] }],
+    depthStencilAttachment: { view: depth.createView(), depthLoadOp: 'clear', depthStoreOp: 'discard', depthClearValue: 1 },
+  });
+  for (const p of parts) p.draw(pass, frame);
+  pass.end();
+  const wide = Math.ceil((size * 8) / 256) * 256,
+    read = device.createBuffer({ size: wide * size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+  e.copyTextureToBuffer({ texture: one }, { buffer: read, bytesPerRow: wide }, [size, size]);
+  device.queue.submit([e.finish()]);
+  await read.mapAsync(GPUMapMode.READ);
+  const raw = new Uint16Array(read.getMappedRange()),
+    out = new Float32Array(4 * size * size);
+  for (let y = 0; y < size; y++) for (let x = 0; x < 4 * size; x++) out[4 * size * y + x] = half(raw[(wide / 2) * y + x]);
+  [many, depth, one, read].forEach((r) => r.destroy());
+  return out;
+}
+// mean colour, brightest pixel, how much the light varies (spread: over all, fine: from place to place),
+// typical: the colour of the middle half by brightness, without glints; over the pixels that something covers and `where` allows
+function measured(pixels, where = () => true, size = SIZE) {
+  const sum = [0, 0, 0];
+  let n = 0,
+    most = 0,
+    squares = 0,
+    bumps = 0,
+    all = [],
+    wrong = 0;
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const o = 4 * (y * size + x);
+      if (pixels[o + 3] < 0.99 || !where((2 * x) / size - 1, 1 - (2 * y) / size)) continue;
+      const c = [pixels[o], pixels[o + 1], pixels[o + 2]],
+        l = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+      if (!c.every((v) => Number.isFinite(v) && v >= 0)) wrong++;
+      c.forEach((v, k) => (sum[k] += v));
+      most = Math.max(most, l);
+      squares += l * l;
+      all.push([l, ...c]);
+      n++;
+      // against the four places 8 pixels away: what small bumps do, without the slow change over a round body
+      const near = [-8, 8, -8 * size, 8 * size].map((d) => 4 * (y * size + x + d));
+      if (!near.every((p) => pixels[p + 3] > 0.99)) continue;
+      const g = (p) => 0.2126 * pixels[p] + 0.7152 * pixels[p + 1] + 0.0722 * pixels[p + 2];
+      bumps += (l - near.reduce((a, p) => a + g(p) / 4, 0)) ** 2;
+    }
+  all.sort((a, b) => a[0] - b[0]);
+  const middle = all.slice(all.length >> 2, (3 * all.length) >> 2);
+  const mean = sum.map((v) => v / Math.max(n, 1)),
+    light = 0.2126 * mean[0] + 0.7152 * mean[1] + 0.0722 * mean[2];
+  return {
+    mean,
+    light,
+    most,
+    spread: Math.sqrt(Math.max(0, squares / Math.max(n, 1) - light * light)) / light,
+    fine: Math.sqrt(bumps / Math.max(n, 1)) / light,
+    redness: mean[0] / mean[1],
+    typical: [1, 2, 3].map((k) => middle.reduce((a, c) => a + c[k], 0) / Math.max(middle.length, 1)),
+    n,
+    wrong,
+  };
+}
+
+// ---- the checks ----
+export async function run(print) {
+  const lines = [];
+  let ok = true;
+  const say = (text) => (lines.push(text), print(text));
+  const check = (good, text) => {
+    ok &&= !!good;
+    say(`${good ? 'ok  ' : 'FAIL'} ${text}`);
+  };
+  const card = await navigator.gpu?.requestAdapter();
+  if (!card) throw Error('this browser has no WebGPU');
+  const timing = card.features.has('timestamp-query');
+  device = await card.requestDevice({ requiredFeatures: timing ? ['timestamp-query'] : [] });
+  const faults = [];
+  device.addEventListener('uncapturederror', (e) => faults.push(e.error.message));
+  say(`     on ${card.info.vendor} ${card.info.architecture} ${card.info.description}`);
+  const wanted = await (await fetch('./expected.json')).json();
+  const f = (v, d = 3) => v.toFixed(d);
+
+  // 1. each piece of shader code compiles with nothing but what its first lines name
+  const { common, skinColour, lightSpread, moisture, skin, eye, hair, ribbons, fabric, room, roomBindings } = kit;
+  const plain = 'fn aroundSoft(n: vec3f) -> vec3f { return vec3f(1); }\nfn aroundMirror(r: vec3f, rough: f32) -> vec3f { return vec3f(1); }\n',
+    grain = '@group(0) @binding(2) var grain: texture_2d<f32>;\n@group(0) @binding(3) var grainSampler: sampler;\n',
+    forHair =
+      '@group(0) @binding(4) var<uniform> hairInfo: Strands;\n@group(0) @binding(5) var<storage, read> strands: array<vec4f>;\n@group(0) @binding(6) var<storage, read> lead: array<u32>;\n';
+  const alone = {
+    common,
+    skin_colour: skinColour,
+    light_spread: lightSpread,
+    moisture: common + moisture,
+    skin: common + skinColour + lightSpread + moisture + plain + grain + skin,
+    eye: common + plain + eye,
+    hair: common + plain + hair,
+    ribbons: common + forHair + ribbons,
+    fabric: common + plain + fabric,
+    room: common + room + roomBindings,
+  };
+  const failed = [];
+  for (const [name, code] of Object.entries(alone)) {
+    const { messages } = await device.createShaderModule({ code }).getCompilationInfo();
+    const bad = messages.find((m) => m.type === 'error');
+    if (bad) failed.push(`${name} line ${bad.lineNum}: ${bad.message}`);
+  }
+  check(!failed.length, `all ${Object.keys(alone).length} pieces of shader code compile on their own ${failed.join('; ')}`);
+
+  // 2. network and colour on the card are what they are in Python
+  const spreadGot = await compute(
+    `${COMPUTE}${lightSpread}@compute @workgroup_size(1) fn go(@builtin(global_invocation_id) i: vec3u) { let g = given[i.x]; made[i.x] = vec4f(spreadLearned(g.x, g.y, g.z, g.w), 1); }`,
+    Float32Array.from(wanted.spread.flatMap((r) => [r[0], r[1] * 1000, r[2] / 1000, r[3]])),
+    4 * wanted.spread.length,
+  );
+  const worst = Math.max(...wanted.spread.map((r, i) => Math.max(...[0, 1, 2].map((k) => Math.abs(r[4 + k] - spreadGot[4 * i + k])))));
+  check(worst < 0.002, `the network on the card gives what it gives in Python: ${wanted.spread.length} samples, off by ${f(worst, 5)} at most`);
+  const colourGot = await compute(
+    `${COMPUTE}${skinColour}@compute @workgroup_size(1) fn go(@builtin(global_invocation_id) i: vec3u) { made[i.x] = vec4f(skinColour(given[i.x].x, given[i.x].y), 1); }`,
+    Float32Array.from(wanted.colour.flatMap((r) => [r[0], r[1], 0, 0])),
+    4 * wanted.colour.length,
+  );
+  const offBy = Math.max(
+    ...wanted.colour.map((r, i) => Math.max(...[0, 1, 2].map((k) => Math.abs(r[2 + k] ** (1 / 2.2) - colourGot[4 * i + k] ** (1 / 2.2))))),
+  );
+  check(offBy < 0.012, `the colour of skin is that of the light walk: off by ${f(255 * offBy, 1)} of 255 at most`);
+
+  // 3. never more light out than in: one lamp, all directions out; and light from everywhere
+  const tile = kit.skinTileTexture(device),
+    textures = [
+      { binding: 2, resource: tile.createView() },
+      { binding: 3, resource: device.createSampler({ addressModeU: 'repeat', addressModeV: 'repeat', magFilter: 'linear', minFilter: 'linear' }) },
+    ];
+  // prettier-ignore
+  const coats = [[0, 0, 0], [1, 0, 0], [0.4, 0.6, 0], [0.4, 0, 1]], // oil, sweat, wet
+    states = [0.08, 0.3, 0.7, 1].flatMap((angle) => coats.map((c) => [angle, ...c]));
+  // Shine can be far narrower than any even net of directions, so three quarters of the directions are drawn from shines of three widths.
+  const summed = (shaded) => /* wgsl */ `
+    const WIDE = vec3f(0.01, 0.06, 0.3); const MANY = 1500;
+    fn sent(g: vec4f, tint: f32) -> vec2f {
+      let l = Light(vec3f(sqrt(1 - g.x * g.x), 0, g.x), vec3f(1), 1); var sum = 0.0; var most = 0.0;
+      for (var way = 0; way < 4; way++) { for (var k = 0; k < MANY; k++) {
+        let u = (f32(k) + 0.5) / f32(MANY); let t = 6.2831853 * fract(f32(k) * 0.61803399); var v = vec3f(sqrt(1 - u * u) * vec2f(cos(t), sin(t)), u);
+        if (way < 3) {
+          let a = WIDE[way]; let c = sqrt((1 - u) / (1 + (a * a - 1) * u)); let h = vec3f(sqrt(max(1 - c * c, 0)) * vec2f(cos(t), sin(t)), c); v = 2 * dot(l.to, h) * h - l.to;
+          if (v.z <= 0 || dot(l.to, h) <= 0) { continue; }
+        }
+        let h = normalize(v + l.to); let d = h.z * h.z * (WIDE * WIDE - 1) + 1;
+        let chances = 1 / (2 * PI) + dot(WIDE * WIDE / (PI * d * d), vec3f(1)) * h.z / (4 * dot(h, v));   // how thickly the four ways together cover v
+        ${shaded}
+        sum += lit * v.z / PI / chances / f32(MANY); most = max(most, soft);
+      } }
+      return vec2f(sum / g.x, most);
+    }
+    @compute @workgroup_size(1) fn go(@builtin(global_invocation_id) i: vec3u) { made[i.x] = vec4f(sent(given[i.x], 1), sent(given[i.x], 100)); }`;
+  const energy = await compute(
+    `${COMPUTE}${alone.skin}${summed(`var s = skinAt(vec3f(0), vec3f(0, 0, 1), v, vec3f(0.013, 0.021, 0.034), vec3f(0, 0, 1));
+        s.melanin = 0; s.blood = -1; s.oil = g.y; s.sweat = g.z; s.wet = g.w; s.tint = vec3f(tint);
+        let r = skinReady(s); let lit = skinLit(r, l).r; let soft = skinAround(r).r;`)}`,
+    Float32Array.from(states.flat()),
+    4 * states.length,
+    textures,
+  );
+  // white cloth; g.y: roughness, g.z: fuzz, g.w: water
+  const cloths = [0.08, 0.3, 0.7, 1].flatMap((angle) => [[angle, 0.32, 0.05, 0], [angle, 0.85, 1, 0], [angle, 0.7, 0.3, 1]]); // prettier-ignore
+  const clothEnergy = await compute(
+    `${COMPUTE}${alone.fabric}${summed(`let r = fabricReady(FabricSurface(vec3f(0, 0, 1), v, vec3f(0.0004, 0.0004, 0), vec3f(0, 0, 1), vec3f(1, 0, 0), vec3f(0, 1, 0), vec3f(1, 0, 0), vec3f(0, 1, 0),
+        vec3f(1), g.y, g.z, 0.001, g.w, 1)); let lit = fabricLit(r, l).r; let soft = fabricAround(r).r;`)}`,
+    Float32Array.from(cloths.flat()),
+    4 * cloths.length,
+  );
+  const largest = (k, from = energy) => Math.max(...from.filter((_, i) => i % 4 === k));
+  check(
+    largest(0) <= 1 && largest(0) > 0.3,
+    `skin sends back at most ${f(100 * largest(0), 0)} % of a lamp's light (${states.length} cases: angles, oil, sweat, water)`,
+  );
+  check(
+    largest(2) <= 1.0 && largest(3) <= 1.0,
+    `even if its colour were white: ${f(100 * largest(2), 0)} % of a lamp, ${f(100 * largest(3), 0)} % of light from everywhere`,
+  );
+  check(
+    largest(0, clothEnergy) <= 1 && largest(1, clothEnergy) <= 1,
+    `white cloth: ${f(100 * largest(0, clothEnergy), 0)} % of a lamp, ${f(100 * largest(1, clothEnergy), 0)} % of light from everywhere`,
+  );
+
+  // 4. pictures of a ball of skin, 6 cm wide
+  const mesh = ball(0.03),
+    body = await kit.createCharacter(device, OPTIONS, mesh);
+  const rest = { blood: 0, sweat: 0, wet: 0, cold: 0 },
+    see = async (values, look = {}, frame = {}) => {
+      body.values({ ...rest, ...values });
+      body.look({ tone: 0.35, oil: 0.4, learned: true, ...look });
+      return picture([body], frameOf({ high: 0.07, ...frame }));
+    };
+  // the shine sits where lamp and eye meet; the matt part is measured to its left
+  const matt = (x, y) => x > -0.55 && x < -0.2 && y > -0.35 && y < 0.1;
+  const dry = await see({}),
+    dryAll = measured(dry),
+    dryMatt = measured(dry, matt);
+  check(dryAll.n > 20000 && !dryAll.wrong, `a ball of skin is drawn: ${dryAll.n} pixels, all of them numbers`);
+  const wet = await see({ wet: 1 }, { pores: 0 }),
+    dryEven = await see({}, { pores: 0 }),
+    wetMatt = measured(wet, matt),
+    wetAll = measured(wet);
+  const saturation = (m) => 1 - m.typical[2] / m.typical[0];
+  check(
+    wetMatt.light < 0.97 * measured(dryEven, matt).light,
+    `wet skin is darker beside the shine: ${f(wetMatt.light)} against ${f(measured(dryEven, matt).light)}`,
+  );
+  // what it mirrors of a white room is white, so the colour itself is looked at with the lamp alone, and between the glints
+  const alight = { light: { around: [0, 0, 0] } },
+    full1 = saturation(measured(await see({ wet: 1 }, { pores: 0 }, alight), matt)),
+    full0 = saturation(measured(await see({}, { pores: 0 }, alight), matt));
+  check(full1 > 1.01 * full0, `and fuller in colour, in the light of the lamp alone: ${f(full1)} against ${f(full0)}`);
+  check(wetAll.most > 2 * dryAll.most, `and shines more: brightest place ${f(wetAll.most, 2)} against ${f(dryAll.most, 2)}`);
+  const flush = measured(await see({ blood: 1 }), matt),
+    pale = measured(await see({ blood: -1 }), matt);
+  check(flush.redness > 1.2 * dryMatt.redness, `flushed skin is redder: red to green ${f(flush.redness, 2)} against ${f(dryMatt.redness, 2)}`);
+  check(
+    pale.light > 1.05 * dryMatt.light && pale.redness < dryMatt.redness,
+    `pale skin is lighter and less red: ${f(pale.light)} against ${f(dryMatt.light)}, red to green ${f(pale.redness, 2)}`,
+  );
+  const tones = [];
+  for (const tone of [0, 0.25, 0.5, 0.75, 1]) tones.push(measured(await see({}, { tone }), matt).light);
+  check(
+    tones.every((v, i) => !i || v < tones[i - 1]),
+    `five tones from light to dark: ${tones.map((v) => f(v)).join(', ')}`,
+  );
+  const sheen = measured(await see({ sweat: 0.2 }, { pores: 0 })),
+    beads = measured(await see({ sweat: 0.9 }, { pores: 0 }), matt),
+    even = measured(dryEven, matt);
+  check(
+    sheen.most > 1.1 * measured(dryEven).most,
+    `a little sweat is a sheen: brightest place ${f(sheen.most, 2)} against ${f(measured(dryEven).most, 2)}`,
+  );
+  check(
+    beads.spread > even.spread * 1.25,
+    `more of it stands in beads: light varies by ${f(100 * beads.spread, 1)} % against ${f(100 * even.spread, 1)} %`,
+  );
+  const run1 = await see({ sweat: 1 }, {}, { time: 10 }),
+    run2 = await see({ sweat: 1 }, {}, { time: 12 }),
+    still1 = await see({ sweat: 0.5 }, {}, { time: 10 }),
+    still2 = await see({ sweat: 0.5 }, {}, { time: 12 });
+  const changed = (a, b) => a.reduce((n, v, i) => n + (i % 4 === 1 && Math.abs(v - b[i]) > 0.02), 0);
+  check(
+    changed(run1, run2) > 200 && changed(still1, still2) === 0,
+    `at full sweat drops run: ${changed(run1, run2)} pixels change in two seconds; at half they stand still: ${changed(still1, still2)}`,
+  );
+  const goose = measured(await see({ cold: 1 }, { pores: 0 }), matt);
+  check(
+    goose.fine > 3 * even.fine && goose.light > even.light && goose.redness < even.redness,
+    `cold skin has bumps and is paler: from place to place light varies by ${f(100 * goose.fine, 1)} % against ${f(100 * even.fine, 1)} %, brightness ${f(goose.light)} against ${f(even.light)}`,
+  );
+  // half of the points wet
+  const onlyLeft = Float32Array.from({ length: mesh.points.length / 3 }, (_, i) => (mesh.points[3 * i] < 0 ? 1 : 0)),
+    split = await see({ blood: onlyLeft });
+  check(measured(split, (x) => x < -0.15).redness > 1.15 * measured(split, (x) => x > 0.15).redness, 'values may differ from point to point');
+  body.pose(Float32Array.of(1, 0, 0, 0.02, 0, 1, 0, 0, 0, 0, 1, 0));
+  const aside = await see({});
+  check(measured(aside, (x) => x < -0.5).n === 0 && measured(aside, (x) => x > 0.5).n > 1000, 'a bone carries the skin along');
+  body.pose(Float32Array.of(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0));
+  body.offset(mesh.points.map((v) => 0.1 * v));
+  check(measured(await see({})).n > 1.15 * dryAll.n, 'and an offset moves its points');
+  body.offset(null);
+
+  // a map of one's own: left half grey (nothing changes), right half darker
+  const map = new OffscreenCanvas(64, 64),
+    paint = map.getContext('2d');
+  paint.fillStyle = 'rgb(188 188 188)';
+  paint.fillRect(0, 0, 64, 64);
+  paint.fillStyle = 'rgb(137 137 137)';
+  paint.fillRect(32, 0, 32, 64);
+  const uv = Float32Array.from({ length: (2 * mesh.points.length) / 3 }, (_, i) =>
+      i % 2 ? 0.5 : mesh.points[(3 * (i - (i % 2))) / 2] < 0 ? 0.25 : 0.75,
+    ),
+    painted = await kit.createCharacter(device, { ...OPTIONS, tint: map }, { ...mesh, uv });
+  painted.look({ tone: 0.35, oil: 0.4 });
+  const withMap = await picture([painted], frameOf({ high: 0.07, light: { to: [0, 0, 1], around: [0, 0, 0] } })),
+    sides = [measured(withMap, (x) => x < -0.3), measured(withMap, (x) => x > 0.3)].map((m) => m.mean[1]);
+  check(
+    Math.abs(sides[1] / sides[0] - 0.5) < 0.12,
+    `a map of one's own colours the skin: half as bright where it says half (${f(sides[1] / sides[0], 2)})`,
+  );
+  painted.destroy();
+
+  // 5. light through an ear
+  const sheet = await kit.createCharacter(device, OPTIONS, ear()),
+    behind = { to: [0.1, 0.1, -1], around: [0, 0, 0] };
+  const middle = (x, y) => Math.hypot(x, y) < 0.12;
+  const lit = {};
+  for (const learned of [true, false]) {
+    sheet.look({ tone: 0.2, learned });
+    sheet.values(rest);
+    lit[learned] = measured(await picture([sheet], frameOf({ high: 0.09, light: behind })), middle);
+  }
+  check(
+    lit.true.mean[0] > 0.03 && lit.true.redness > 3,
+    `an ear with the lamp behind it glows red: ${lit.true.mean.map((v) => f(v)).join(' ')} (the cheap way: ${lit.false.mean.map((v) => f(v)).join(' ')})`,
+  );
+  sheet.values({ blood: 1 });
+  sheet.look({ learned: true });
+  const full = measured(await picture([sheet], frameOf({ high: 0.09, light: behind })), middle);
+  check(full.mean[0] < lit.true.mean[0], `and lets less through when it is full of blood: ${f(full.mean[0])}`);
+  sheet.destroy();
+
+  // 6. nails, eyes, hair, fabric
+  const tip = await kit.createCharacter(device, OPTIONS, finger());
+  tip.look({ tone: 0.35 });
+  const nails = await picture([tip], frameOf({ high: 0.07 }));
+  check(measured(nails).wrong === 0 && measured(nails).n > 5000, `a finger with its nail: ${measured(nails).n} pixels`);
+  tip.destroy();
+  const eyeball = await kit.createCharacter(device, OPTIONS, ball(0.012, 'eyes'));
+  eyeball.look({ iris: [0.05, 0.12, 0.2] });
+  const look = await picture([eyeball], frameOf({ high: 0.03, light: { to: [0.3, 0.5, 0.8] } })),
+    pupil = measured(look, (x, y) => Math.hypot(x, y) < 0.05),
+    white = measured(look, (x, y) => x < -0.5 && x > -0.65 && Math.abs(y) < 0.1),
+    iris = measured(look, (x, y) => Math.abs(Math.hypot(x, y) - 0.25) < 0.03 && y < 0);
+  check(
+    pupil.light < iris.light && iris.light < white.light && !measured(look).wrong,
+    `an eye: pupil ${f(pupil.light)}, iris ${f(iris.light)}, white ${f(white.light)}`,
+  );
+  check(measured(look).most > 1, `with the lamp in its tears: ${f(measured(look).most, 1)}`);
+  eyeball.destroy();
+  const lock = await kit.createHair(device, OPTIONS, kit.growLock({ count: 5000 })),
+    lockFrame = () => frameOf({ high: 0.32, far: 1.2 });
+  const dryHair = measured(await picture([lock], lockFrame()));
+  lock.values({ wet: 1 });
+  const wetHair = measured(await picture([lock], lockFrame()));
+  check(
+    dryHair.n > 3000 && !dryHair.wrong && wetHair.light < 0.95 * dryHair.light,
+    `hair is drawn, and darker when wet: ${f(wetHair.light)} against ${f(dryHair.light)}`,
+  );
+  check(wetHair.n < dryHair.n, `and gathers in bunches: ${wetHair.n} pixels against ${dryHair.n}`);
+  lock.look({ dark: 6 });
+  lock.values({ wet: 0 });
+  check(measured(await picture([lock], lockFrame())).light < 0.6 * dryHair.light, 'more pigment makes it darker');
+  lock.destroy();
+  const flat = {
+    points: Float32Array.of(-0.05, -0.05, 0, 0.05, -0.05, 0, 0.05, 0.05, 0, -0.05, 0.05, 0),
+    faces: Uint32Array.of(0, 1, 2, 0, 2, 3),
+    parts: [['linen', '#8899aa', 0, 2]],
+  };
+  const cloth = await kit.createFabric(device, OPTIONS, flat);
+  const dryCloth = measured(await picture([cloth], frameOf({ high: 0.12 })));
+  cloth.values({ wet: 1 });
+  const wetCloth = measured(await picture([cloth], frameOf({ high: 0.12 })));
+  check(wetCloth.light < 0.8 * dryCloth.light, `wet linen is darker: ${f(wetCloth.light)} against ${f(dryCloth.light)}`);
+
+  // 7. together in one open pass, each in the shadow of the other
+  cloth.values({ wet: 0 });
+  const casters = [body.cast, cloth.cast],
+    see2 = (parts, casters) => picture(parts, frameOf({ high: 0.12, casters }));
+  // a small cloth above the ball, on the way to the lamp: its shadow falls on the upper right
+  cloth.points(flat.points.map((v, i) => [0.4 * v + 0.045, 0.4 * v + 0.04, 0.05][i % 3]));
+  const onSkin = (x, y) => x > 0.17 && x < 0.38 && y > 0.17 && y < 0.38,
+    free = measured(await see2([body]), onSkin),
+    under = measured(await see2([body, cloth], casters), onSkin);
+  check(under.light < 0.6 * free.light, `cloth throws its shadow on skin: ${f(under.light)} against ${f(free.light)}`);
+  // a large one behind it: the shadow of the ball falls to the lower left
+  cloth.points(flat.points.map((v, i) => (i % 3 === 2 ? -0.06 : 1.6 * v)));
+  const onCloth = (x, y) => Math.hypot(x + 0.71, y + 0.77) < 0.12,
+    bare = measured(await see2([cloth]), onCloth),
+    shaded = measured(await see2([body, cloth], casters), onCloth);
+  check(shaded.light < 0.6 * bare.light, `and skin on cloth: ${f(shaded.light)} against ${f(bare.light)}`);
+  cloth.destroy();
+  for (const [format, depth] of [
+    ['bgra8unorm', 'depth32float'],
+    ['rgba8unorm', 'depth24plus-stencil8'],
+  ]) {
+    const other = await kit.createCharacter(device, { format, depth, samples: 4 }, ball(0.03, 'skin', [0, 0, 0], 24));
+    other.destroy();
+  }
+  check(!faults.length, `no complaint from the graphics card ${faults[0] || ''}`);
+
+  // 8. time
+  if (timing) {
+    const big = 1024,
+      frame = frameOf({ high: 0.055, size: big }),
+      T = GPUTextureUsage,
+      Q = GPUBufferUsage,
+      screen = { ...OPTIONS, format: 'bgra8unorm' },
+      tested = await kit.createCharacter(device, screen, mesh);
+    const texture = (format, sampleCount) => device.createTexture({ size: [big, big], format, sampleCount, usage: T.RENDER_ATTACHMENT }),
+      many = texture('bgra8unorm', 4),
+      one = texture('bgra8unorm', 1),
+      depth = texture('depth24plus', 4);
+    const query = device.createQuerySet({ type: 'timestamp', count: 2 }),
+      buffer = device.createBuffer({ size: 16, usage: Q.QUERY_RESOLVE | Q.COPY_SRC });
+    const time = async (parts, rounds = 24) => {
+      const all = [];
+      for (let k = 0; k < rounds; k++) {
+        const read = device.createBuffer({ size: 16, usage: Q.MAP_READ | Q.COPY_DST }),
+          e = device.createCommandEncoder();
+        for (const p of parts) p.prepare(e, frame);
+        const pass = e.beginRenderPass({
+          colorAttachments: [
+            { view: many.createView(), resolveTarget: one.createView(), loadOp: 'clear', storeOp: 'discard', clearValue: [0, 0, 0, 1] },
+          ],
+          depthStencilAttachment: { view: depth.createView(), depthLoadOp: 'clear', depthStoreOp: 'discard', depthClearValue: 1 },
+          timestampWrites: { querySet: query, beginningOfPassWriteIndex: 0, endOfPassWriteIndex: 1 },
+        });
+        for (const p of parts) p.draw(pass, frame);
+        pass.end();
+        e.resolveQuerySet(query, 0, 2, buffer, 0);
+        e.copyBufferToBuffer(buffer, 0, read, 0, 16);
+        device.queue.submit([e.finish()]);
+        await read.mapAsync(GPUMapMode.READ);
+        const [a, b] = new BigUint64Array(read.getMappedRange());
+        all.push(Number(b - a) / 1e6);
+        read.destroy();
+      }
+      return all.sort((a, b) => a - b)[rounds >> 1];
+    };
+    const covered = Math.PI * (0.03 / 0.055) ** 2 * big * big,
+      took = {},
+      kinds = {
+        'dry, cheap light spread': [{}, { learned: false }],
+        'dry, network': [{}, {}],
+        'sweat 1, network': [{ sweat: 1 }, {}],
+        'wet 1, network': [{ wet: 1 }, {}],
+        'cold 1, network': [{ cold: 1 }, {}],
+      };
+    for (const [name, [values, given]] of Object.entries(kinds)) {
+      tested.values({ ...rest, ...values });
+      tested.look({ tone: 0.35, learned: true, ...given });
+      took[name] = await time([tested]);
+    }
+    const cost = ((took['dry, network'] - took['dry, cheap light spread']) * 1e6) / covered / 3;
+    say(`     time for ${(covered / 1e6).toFixed(2)} million pixels of skin, 3 lights, shadows, 4 samples at the edges:`);
+    for (const [name, ms] of Object.entries(took)) say(`       ${name.padEnd(26)}${ms.toFixed(1)} ms`);
+    say(`     the network costs ${cost.toFixed(2)} ns more for each pixel and light than the cheap way`);
+    check(took['dry, network'] > 0, 'time is measured');
+    tested.destroy();
+  } else say('     this browser does not tell the time of the graphics card');
+  return { ok, lines };
+}

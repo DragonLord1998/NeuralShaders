@@ -1,0 +1,18 @@
+{
+  "name": "neural-shaders",
+  "version": "0.1.0",
+  "description": "Character shading for WebGPU: skin, eyes, lips, nails, hair, sweat and wetness",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js",
+    "./*": "./src/*"
+  },
+  "scripts": {
+    "start": "python3 -m http.server 8080 --directory ..",
+    "test": "node tests/state.mjs && node tests/run.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.49.0"
+  }
+}
