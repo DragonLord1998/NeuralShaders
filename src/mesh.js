@@ -78,20 +78,33 @@ function grid({ points: x, faces }, cell) {
     hi[i % 3] = Math.max(hi[i % 3], x[i]);
   }
   const size = lo.map((l, a) => Math.max(1, Math.ceil((hi[a] - l) / cell) + 1)),
-    boxes = new Map();
-  for (let f = 0; f < faces.length; f += 3) {
-    const p = [0, 1, 2].map((a) => [0, 1, 2].map((k) => Math.floor((x[3 * faces[f + k] + a] - lo[a]) / cell)));
-    const from = p.map((v) => Math.min(...v)),
-      to = p.map((v) => Math.max(...v));
-    for (let i = from[0]; i <= to[0]; i++)
-      for (let j = from[1]; j <= to[1]; j++)
-        for (let k = from[2]; k <= to[2]; k++) {
-          const key = i + size[0] * (j + size[1] * k);
-          boxes.has(key) ? boxes.get(key).push(f) : boxes.set(key, [f]);
-        }
-  }
+    starts = new Uint32Array(size[0] * size[1] * size[2] + 1);
+  // Twice over all faces: first how many lie in each box, then which.
+  const each = (put) => {
+    for (let f = 0; f < faces.length; f += 3) {
+      const from = [0, 0, 0],
+        to = [0, 0, 0];
+      for (let a = 0; a < 3; a++) {
+        const p = x[3 * faces[f] + a],
+          q = x[3 * faces[f + 1] + a],
+          r = x[3 * faces[f + 2] + a];
+        from[a] = Math.floor((Math.min(p, q, r) - lo[a]) / cell);
+        to[a] = Math.floor((Math.max(p, q, r) - lo[a]) / cell);
+      }
+      for (let k = from[2]; k <= to[2]; k++)
+        for (let j = from[1]; j <= to[1]; j++) for (let i = from[0]; i <= to[0]; i++) put(i + size[0] * (j + size[1] * k), f);
+    }
+  };
+  each((box) => starts[box + 1]++);
+  for (let i = 1; i < starts.length; i++) starts[i] += starts[i - 1];
+  const list = new Uint32Array(starts.at(-1)),
+    next = starts.slice();
+  each((box, f) => (list[next[box]++] = f));
+  const asked = new Uint32Array(faces.length / 3); // the last ray that met each face, as a face lies in several boxes
+  let ray = 0;
   // how far it is from o along d (length 1) to the first face, at most `most`
   return (ox, oy, oz, dx, dy, dz, most) => {
+    ray++;
     let i = Math.floor((ox - lo[0]) / cell),
       j = Math.floor((oy - lo[1]) / cell),
       k = Math.floor((oz - lo[2]) / cell);
@@ -108,37 +121,47 @@ function grid({ points: x, faces }, cell) {
       wk = cell / Math.abs(dz || 1e-12);
     for (let gone = 0; gone < best;) {
       if (i >= 0 && j >= 0 && k >= 0 && i < size[0] && j < size[1] && k < size[2]) {
-        const list = boxes.get(i + size[0] * (j + size[1] * k));
-        if (list)
-          for (const f of list) {
-            const a = 3 * faces[f],
-              b = 3 * faces[f + 1],
-              c = 3 * faces[f + 2];
-            const ex = x[b] - x[a],
-              ey = x[b + 1] - x[a + 1],
-              ez = x[b + 2] - x[a + 2],
-              fx = x[c] - x[a],
-              fy = x[c + 1] - x[a + 1],
-              fz = x[c + 2] - x[a + 2];
-            const px = dy * fz - dz * fy,
-              py = dz * fx - dx * fz,
-              pz = dx * fy - dy * fx,
-              det = ex * px + ey * py + ez * pz;
-            if (Math.abs(det) < 1e-14) continue;
-            const tx = ox - x[a],
-              ty = oy - x[a + 1],
-              tz = oz - x[a + 2],
-              u = (tx * px + ty * py + tz * pz) / det;
-            if (u < 0 || u > 1) continue;
-            const qx = ty * ez - tz * ey,
-              qy = tz * ex - tx * ez,
-              qz = tx * ey - ty * ex,
-              v = (dx * qx + dy * qy + dz * qz) / det;
-            if (v < 0 || u + v > 1) continue;
-            const t = (fx * qx + fy * qy + fz * qz) / det;
-            if (t > 1e-5 && t < best) best = t;
-          }
-      }
+        const box = i + size[0] * (j + size[1] * k);
+        for (let e = starts[box]; e < starts[box + 1]; e++) {
+          const f = list[e];
+          if (asked[f / 3] === ray) continue;
+          asked[f / 3] = ray;
+          const a = 3 * faces[f],
+            b = 3 * faces[f + 1],
+            c = 3 * faces[f + 2];
+          const ex = x[b] - x[a],
+            ey = x[b + 1] - x[a + 1],
+            ez = x[b + 2] - x[a + 2],
+            fx = x[c] - x[a],
+            fy = x[c + 1] - x[a + 1],
+            fz = x[c + 2] - x[a + 2];
+          const px = dy * fz - dz * fy,
+            py = dz * fx - dx * fz,
+            pz = dx * fy - dy * fx,
+            det = ex * px + ey * py + ez * pz;
+          if (Math.abs(det) < 1e-14) continue;
+          const tx = ox - x[a],
+            ty = oy - x[a + 1],
+            tz = oz - x[a + 2],
+            u = (tx * px + ty * py + tz * pz) / det;
+          if (u < 0 || u > 1) continue;
+          const qx = ty * ez - tz * ey,
+            qy = tz * ex - tx * ez,
+            qz = tx * ey - ty * ex,
+            v = (dx * qx + dy * qy + dz * qz) / det;
+          if (v < 0 || u + v > 1) continue;
+          const t = (fx * qx + fy * qy + fz * qz) / det;
+          if (t > 1e-5 && t < best) best = t;
+        }
+      } else if (
+        (i < 0 && si < 0) ||
+        (j < 0 && sj < 0) ||
+        (k < 0 && sk < 0) ||
+        (i >= size[0] && si > 0) ||
+        (j >= size[1] && sj > 0) ||
+        (k >= size[2] && sk > 0)
+      )
+        break; // on its way out
       gone = Math.min(ti, tj, tk);
       if (ti <= tj && ti <= tk) {
         i += si;
@@ -192,7 +215,7 @@ export function shapeOf(mesh, { rays = 14, reach = 0.12 } = {}) {
     count[p]++;
     count[q]++;
   }
-  const meets = grid(mesh, 0.012),
+  const meets = grid(mesh, 0.006),
     ways = [];
   for (let i = 0; i < rays; i++) {
     // evenly over the half ball, more where they count more
@@ -202,7 +225,7 @@ export function shapeOf(mesh, { rays = 14, reach = 0.12 } = {}) {
   }
   for (let p = 0; p < many; p++) {
     const o = 3 * first[p];
-    if (o < 0) continue;
+    if (o < 0 || !count[p]) continue; // no face has it
     curve[p] = Math.max(0, curve[p] / Math.max(count[p], 1));
     const n0 = normals[o],
       n1 = normals[o + 1],
