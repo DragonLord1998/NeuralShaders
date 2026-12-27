@@ -10,7 +10,7 @@ struct SkinSurface {
   atX: vec3f, atY: vec3f, restX: vec3f, restY: vec3f,   // dpdx and dpdy of at and rest
   curve: f32,      // 1 / radius, per metre; 0 flat
   thick: f32,      // metres of flesh behind it; 0.1 and more: nothing shines through
-  open: f32,       // how much of the room it sees, 0 to 1
+  open: f32,       // how much of the room it sees past other skin, 0 to 1
   melanin: f32,    // 0 very light .. 1 very dark
   blood: f32,      // -1 pale .. 0 at rest .. 1 flushed
   oil: f32, sweat: f32, wet: f32, cold: f32,       // 0 to 1; cold: goosebumps, and less blood
@@ -21,11 +21,12 @@ struct SkinSurface {
   painted: f32,    // 1: the map is a picture of this very skin, which has its own lips, nails and freckles
   learned: f32,    // 1: light spreads by the network, 0: the cheap way
   time: f32,       // seconds, for drops that run
+  shade: f32,      // how much of the light of the room comes through hair or whatever else is no skin, 0 to 1
 }
 // Dry, resting skin of a middle tone, to be changed from there.
 fn skinAt(at: vec3f, normal: vec3f, toEye: vec3f, rest: vec3f, restNormal: vec3f) -> SkinSurface {
   return SkinSurface(at, normal, toEye, rest, restNormal, vec3f(0, -1, 0), vec3f(0), vec3f(0), vec3f(0), vec3f(0),
-    0, 0.1, 1, 0.35, 0, 0.35, 0, 0, 0, 1, 0, 0, 0, 0, vec3f(1), 0, 1, 0);
+    0, 0.1, 1, 0.35, 0, 0.35, 0, 0, 0, 1, 0, 0, 0, 0, vec3f(1), 0, 1, 0, 1);
 }
 
 struct SkinReady {
@@ -104,17 +105,19 @@ fn skinGlance(r: SkinReady, c: f32) -> f32 {
   return mix(r.shine * mirrored(c, r.rough, r.f0), mirrored(c, r.film.rough, r.film.f0), r.film.cover);
 }
 
-fn skinLit(r: SkinReady, l: Light) -> vec3f {
+// Between creases light goes from skin to skin and gets red.
+fn skinWarm(open: f32) -> vec3f { return pow(vec3f(open), vec3f(0.80, 0.97, 1.03)); }
+fn skinLit(r: SkinReady, l: Light) -> vec3f { return skinLitBy(r, l, skinWarm(l.shown)); }
+// shown: the same as l.shown, for each colour
+fn skinLitBy(r: SkinReady, l: Light, shown: vec3f) -> vec3f {
   let s = r.s; let c = dot(s.normal, l.to);
   var inside: vec3f;
   if (s.learned > 0.5) { inside = spreadLearned(c, s.curve, s.thick, r.blood); } else { inside = spreadCheap(c, s.curve, s.thick, r.blood); }
   inside += max(vec3f(dot(r.red, l.to), dot(r.green, l.to), dot(r.blue, l.to)), vec3f(0)) - max(c, 0);
   // Drops gather light on the side away from the lamp.
   inside *= 1 + clamp(0.8 * dot(s.normal - r.wetNormal, l.to), -0.3, 0.3) * r.film.cover;
-  // The edge of a shadow bleeds red into the dark.
-  let sun = pow(vec3f(l.shown), vec3f(0.80, 0.97, 1.03));
   let out = (1 - skinGlance(r, clamp(dot(s.normal, s.toEye), 0, 1))) * (1 - skinGlance(r, clamp(c, 0, 1)));
-  var colour = r.base * max(inside, vec3f(0)) * sun * out;
+  var colour = r.base * max(inside, vec3f(0)) * shown * out;
   if (l.shown > 0 && c > -0.3) {
     let a = max(r.rough * r.rough, 0.02); let w = max(r.film.rough * r.film.rough, 0.004);
     let dry = r.shine * (0.82 * ggx(r.fine, s.toEye, l.to, a, r.f0) + 0.18 * ggx(r.fine, s.toEye, l.to, a * 0.35, r.f0));
@@ -125,9 +128,9 @@ fn skinLit(r: SkinReady, l: Light) -> vec3f {
 
 fn skinAround(r: SkinReady) -> vec3f {
   let s = r.s; let nv = clamp(dot(s.normal, s.toEye), 0, 1); let glance = skinGlance(r, nv);
-  // What is shaded by skin is lit by skin: warm, not grey.
-  var colour = r.base * aroundSoft(r.green) * pow(vec3f(s.open), vec3f(0.72, 1.12, 1.25)) * (1 - glance);
-  let hidden = clamp(pow(nv + s.open, exp2(-16 * r.rough - 1)) - 1 + s.open, 0, 1);
+  // What is shaded by skin is lit by skin: warm, not grey. What is shaded by hair is only darker.
+  var colour = r.base * aroundSoft(r.green) * pow(vec3f(s.open), vec3f(0.72, 1.12, 1.25)) * s.shade * (1 - glance);
+  let open = s.open * s.shade; let hidden = clamp(pow(nv + open, exp2(-16 * r.rough - 1)) - 1 + open, 0, 1);
   colour += r.shine * (1 - r.film.cover) * mirrored(nv, r.rough, r.f0) * aroundMirror(reflect(-s.toEye, r.fine), r.rough) * hidden;
   colour += r.film.cover * mirrored(nv, r.film.rough, r.film.f0) * aroundMirror(reflect(-s.toEye, r.wetNormal), r.film.rough) * hidden;
   return colour;

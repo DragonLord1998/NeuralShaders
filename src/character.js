@@ -45,14 +45,14 @@ struct Part { colour: vec4f, more: vec4f, paint: vec4f }   // of fabric: colour,
   /* wgsl */ `
 struct In {
   @location(0) at: vec3f, @location(1) normal: vec3f, @location(2) home: vec3f, @location(3) homeNormal: vec3f, @location(4) k: vec4u, @location(5) w: vec4f,
-  @location(6) shape: vec4f, @location(7) marks: vec4f, @location(8) values: vec4f, @location(9) uv: vec2f,
+  @location(6) shape: vec4f, @location(7) marks: vec4f, @location(8) values: vec4f, @location(9) uv: vec3f,
   @location(10) dent: vec3f,
 }
 struct Out {
   @builtin(position) clip: vec4f, @location(0) at: vec3f, @location(1) normal: vec3f, @location(2) home: vec3f, @location(3) homeNormal: vec3f,
   @location(4) shape: vec4f, @location(5) marks: vec4f, @location(6) values: vec4f, @location(7) down: vec3f,
   @location(8) x: vec3f, @location(9) y: vec3f, @location(10) z: vec3f,   // the turn of an eye, by columns
-  @location(11) uv: vec2f,
+  @location(11) uv: vec3f,   // z: how much of the light of the room comes through the hair
 }
 struct Rows { a: vec4f, b: vec4f, c: vec4f }
 fn follow(k: vec4u, w: vec4f) -> Rows {
@@ -75,13 +75,14 @@ fn backLight(open: f32) -> Light { return Light(scene.back.xyz, scene.backColour
   let n = normalize(i.normal);
   var s = skinAt(i.at, n, normalize(scene.eye.xyz - i.at), i.home, normalize(i.homeNormal));
   s.down = normalize(i.down); s.atX = dpdx(i.at); s.atY = dpdy(i.at); s.restX = dpdx(i.home); s.restY = dpdy(i.home);
-  s.curve = i.shape.x; s.thick = i.shape.y; s.open = i.shape.z; s.lip = i.marks.x; s.nail = i.marks.y; s.moist = i.marks.z; s.nailUp = i.marks.w;
+  s.curve = i.shape.x; s.thick = i.shape.y; s.open = i.shape.z; s.shade = i.uv.z; s.lip = i.marks.x; s.nail = i.marks.y; s.moist = i.marks.z; s.nailUp = i.marks.w;
   s.melanin = look.skin.x; s.oil = look.skin.y; s.pores = look.skin.z; s.learned = look.skin.w; s.time = scene.eye.w;
-  s.tint = 2 * textureSample(tintMap, grainSampler, i.uv).rgb * textureSample(picture, grainSampler, i.uv).rgb * part.paint.rgb; s.painted = part.paint.w;
+  s.tint = 2 * textureSample(tintMap, grainSampler, i.uv.xy).rgb * textureSample(picture, grainSampler, i.uv.xy).rgb * part.paint.rgb; s.painted = part.paint.w;
   s.tint *= mix(vec3f(1), look.scalp.rgb, i.shape.w); s.oil *= 1 - i.shape.w;   // i.shape.w: how densely hair grows here
   s.blood = i.values.x; s.sweat = clamp(i.values.y, 0, 1); s.wet = clamp(i.values.z, 0, 1); s.cold = clamp(i.values.w, 0, 1);
   let r = skinReady(s);
-  let c = skinAround(r) + skinLit(r, sunLight(shadowThrough(i.at, n, s.thick, i.clip.xy))) + skinLit(r, fillLight(s.open)) + skinLit(r, backLight(s.open));
+  let sun = shadowInSkin(i.at, n, s.thick, i.clip.xy); let open = s.open * s.shade; let soft = skinWarm(s.open) * s.shade;
+  let c = skinAround(r) + skinLitBy(r, sunLight(sun.g), sun) + skinLitBy(r, fillLight(open), soft) + skinLitBy(r, backLight(open), soft);
   return vec4f(finish(c), 1);
 }
 
@@ -89,17 +90,17 @@ fn backLight(open: f32) -> Light { return Light(scene.back.xyz, scene.backColour
   // The clear front does not sit where the eye looks, but a little further out: i.shape.w, an angle.
   let c = cos(i.shape.w); let d = sin(i.shape.w); let aside = mat3x3f(c, 0, -d, 0, 1, 0, d, 0, c);
   let turn = mat3x3f(normalize(i.x), normalize(i.y), normalize(i.z)) * aside; let place = normalize(i.home) * aside; let n = turn * place;
-  let s = EyeSurface(normalize(scene.eye.xyz - i.at), n, place, turn, look.iris.rgb, look.iris.w, clamp(look.eyes.x + 0.3 * max(i.values.x, 0), 0, 1), max(look.eyes.y, i.values.z), i.shape.z, i.shape.x);
+  let s = EyeSurface(normalize(scene.eye.xyz - i.at), n, place, turn, look.iris.rgb, look.iris.w, clamp(look.eyes.x + 0.3 * max(i.values.x, 0), 0, 1), max(look.eyes.y, i.values.z), i.shape.z * i.uv.z, i.shape.x);
   let r = eyeReady(s); let shown = shadowAt(i.at + n * 0.002, i.clip.xy, 0.0024);
   return vec4f(finish(eyeAround(r) + eyeLit(r, sunLight(shown)) + eyeLit(r, fillLight(s.open))), 1);
 }
 
 @fragment fn clothShown(i: Out) -> @location(0) vec4f {
-  let n = normalize(i.normal);
+  let n = normalize(i.normal); let open = i.shape.z * i.uv.z;
   let r = fabricReady(FabricSurface(n, normalize(scene.eye.xyz - i.at), i.home, normalize(i.homeNormal), dpdx(i.at), dpdy(i.at), dpdx(i.home), dpdy(i.home),
-    part.colour.rgb * textureSample(picture, grainSampler, i.uv).rgb, part.colour.w, part.more.x, part.more.y, clamp(max(i.values.z, 0.8 * (i.values.y - 0.3)), 0, 1), i.shape.z));
+    part.colour.rgb * textureSample(picture, grainSampler, i.uv.xy).rgb, part.colour.w, part.more.x, part.more.y, clamp(max(i.values.z, 0.8 * (i.values.y - 0.3)), 0, 1), open));
   let shown = shadowAt(i.at + r.s.normal * 0.003, i.clip.xy, 0.0024);
-  return vec4f(finish(fabricAround(r) + fabricLit(r, sunLight(shown)) + fabricLit(r, fillLight(i.shape.z)) + fabricLit(r, backLight(i.shape.z))), 1);
+  return vec4f(finish(fabricAround(r) + fabricLit(r, sunLight(shown)) + fabricLit(r, fillLight(open)) + fabricLit(r, backLight(open))), 1);
 }
 
 // Lashes: lines with a thickness, see lashes.js. Finer than a pixel they are drawn a pixel wide and let through what is behind them.
@@ -131,7 +132,7 @@ const AT = { arrayStride: 24, attributes: [attribute(0, 'float32x3'), attribute(
   HOME = { arrayStride: 24, attributes: [attribute(2, 'float32x3'), attribute(3, 'float32x3', 12)] },
   HANG = { arrayStride: 16, attributes: [attribute(4, 'uint16x4'), attribute(5, 'unorm16x4', 8)] },
   MORE = [6, 7, 8].map((l) => ({ arrayStride: 16, attributes: [attribute(l, 'float32x4')] })),
-  UV = { arrayStride: 8, attributes: [attribute(9, 'float32x2')] },
+  UV = { arrayStride: 12, attributes: [attribute(9, 'float32x3')] },
   DENT = { arrayStride: 12, attributes: [attribute(10, 'float32x3')] };
 
 // The middle between the eyes, and how far they are apart; undefined without two eyes.
@@ -309,13 +310,10 @@ export async function createCharacter(device, options, given) {
   const hair = options.hair === false ? null : mesh.hair,
     thickness = hair && thicknessOf(hair, 0.00015),
     scalp = [];
+  const through = hair ? thickness.around(home, homeNormals, 0.05, 0.4) : new Float32Array(n).fill(1);
   if (hair) {
     bonesUsed = Math.max(bonesUsed, (hair.bone || 0) + 1);
-    for (let i = 0; i < n; i++) {
-      const over = thickness(home.subarray(3 * i, 3 * i + 3), homeNormals.subarray(3 * i, 3 * i + 3), 0.05);
-      shape[4 * i + 2] *= Math.exp(-0.4 * over);
-      if (over > 1) scalp.push(i);
-    }
+    for (let i = 0; i < n; i++) if (thickness(home.subarray(3 * i, 3 * i + 3), homeNormals.subarray(3 * i, 3 * i + 3), 0.05) > 1) scalp.push(i);
     const grows = growthOf(hair);
     for (const p of parts)
       if (p.kind === 'skin') for (const i of new Set(faces.subarray(p.from, p.from + p.count))) shape[4 * i + 3] = grows(home, i);
@@ -392,7 +390,11 @@ export async function createCharacter(device, options, given) {
     shape: filled(device, shape, U.VERTEX),
     marks: filled(device, marks, U.VERTEX),
     values: filled(device, values, U.VERTEX),
-    uv: filled(device, uv, U.VERTEX),
+    uv: filled(
+      device,
+      Float32Array.from({ length: 3 * n }, (_, k) => (k % 3 < 2 ? uv[2 * ((k / 3) | 0) + (k % 3)] : through[(k / 3) | 0])),
+      U.VERTEX,
+    ),
     dents: filled(device, new Float32Array(3 * n), U.VERTEX),
     faces: filled(device, faces, U.INDEX),
     bones: filled(device, skeleton, U.STORAGE),

@@ -1,6 +1,7 @@
 // Reading a .glb file: needs no browser. The file is put together here, with everything a character can carry. npm test runs it.
 import { existsSync, readFileSync } from 'node:fs';
 import { readCharacter } from '../src/glb.js';
+import { thicknessOf } from '../src/hair_shape.js';
 import { shapeFile } from '../src/shape_file.js';
 
 let ok = true;
@@ -111,6 +112,27 @@ check(
   named.every((f) => existsSync(new URL(`../${f}`, import.meta.url))),
   `browser.json names files that are there: ${named.length}`,
 );
+// hair shades the neck evenly: skin gets no blotches from it
+const alex = new URL('../../NeuralCharacterEngine/examples/alex.glb', import.meta.url);
+if (existsSync(alex)) {
+  const { buffer, byteOffset, length } = readFileSync(alex),
+    { points: x, normals, faces, parts, hair } = readCharacter(buffer.slice(byteOffset, byteOffset + length)),
+    light = thicknessOf(hair, 0.00015).around(x, normals, 0.05, 0.4),
+    [, from, to] = parts.find(([name]) => name === 'skin'),
+    neck = (i) => x[3 * i + 1] > 1.385 && x[3 * i + 1] < 1.455 && Math.abs(x[3 * i]) < 0.075,
+    jumps = [];
+  for (let f = 3 * from; f < 3 * to; f++) {
+    const [a, b] = [faces[f], faces[f % 3 === 2 ? f - 2 : f + 1]];
+    if (neck(a) && neck(b)) jumps.push(Math.abs(light[a] - light[b]));
+  }
+  jumps.sort((a, b) => a - b);
+  const usual = jumps[Math.floor(0.75 * jumps.length)],
+    darkest = Array.from(light).reduce((least, v, i) => (neck(i) ? Math.min(least, v) : least), 1);
+  check(
+    jumps.length > 500 && usual < 0.08 && darkest > 0.05 && darkest < 0.5,
+    `hair shades the neck of Alex evenly: from one point to the next by ${usual.toFixed(2)} in three of four places, ${darkest.toFixed(2)} at the darkest`,
+  );
+}
 // a slip of the pen shows here in a moment, not after the browser has started
 const whole = await import('../src/index.js').catch((e) => e);
 check(whole.createCharacter && whole.hexOf(whole.colourOf('#8a3f1f')) === '#8a3f1f', `every module can be loaded ${whole.message || ''}`);

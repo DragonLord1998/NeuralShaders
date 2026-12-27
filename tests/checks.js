@@ -245,6 +245,20 @@ export async function run(print) {
     4 * states.length,
     textures,
   );
+  // what shades skin: other skin makes the light warmer, hair and everything else only less
+  const dimmed = await compute(
+    `${COMPUTE}${alone.skin}@compute @workgroup_size(1) fn go(@builtin(global_invocation_id) i: vec3u) {
+      let g = given[i.x]; var s = skinAt(vec3f(0), vec3f(0, 0, 1), vec3f(0, 0, 1), vec3f(0.013, 0.021, 0.034), vec3f(0, 0, 1)); s.open = g.x; s.shade = g.y;
+      var r = skinReady(s); r.shine = 0; r.film.cover = 0; made[i.x] = vec4f(skinAround(r), 1); }`,
+    Float32Array.of(...[1, 1, 0, 0], ...[0.3, 1, 0, 0], ...[1, 0.3, 0, 0]),
+    12,
+    textures,
+  );
+  const redder = (k) => dimmed[4 * k] / dimmed[4 * k + 1] / (dimmed[0] / dimmed[1]);
+  check(
+    redder(1) > 1.3 && Math.abs(redder(2) - 1) < 1e-3 && Math.abs(dimmed[9] / dimmed[1] - 0.3) < 1e-3,
+    `the shade of skin is warm (${f(redder(1))} times redder), the shade of hair only dark (${f(redder(2), 3)})`,
+  );
   // white cloth; g.y: roughness, g.z: fuzz, g.w: water
   const cloths = [0.08, 0.3, 0.7, 1].flatMap((angle) => [[angle, 0.32, 0.05, 0], [angle, 0.85, 1, 0], [angle, 0.7, 0.3, 1]]); // prettier-ignore
   const clothEnergy = await compute(
@@ -858,6 +872,22 @@ export async function run(print) {
     free = measured(await see2([body]), onSkin),
     under = measured(await see2([body, cloth], casters), onSkin);
   check(under.light < 0.6 * free.light, `cloth throws its shadow on skin: ${f(under.light)} against ${f(free.light)}`);
+  // under loose hair or a net half of the light comes through everywhere. It is no edge of a shadow, so skin does not get redder there
+  const strips = Array.from({ length: 60 }, (_, k) => [-0.06 + 0.002 * k, -0.059 + 0.002 * k]),
+    net = await kit.createFabric(device, OPTIONS, {
+      points: Float32Array.from(strips.flatMap(([a, b]) => [a, -0.06, 0.07, b, -0.06, 0.07, b, 0.06, 0.07, a, 0.06, 0.07])),
+      faces: Uint32Array.from(strips.flatMap((_, k) => [0, 1, 2, 0, 2, 3].map((v) => v + 4 * k))),
+      parts: [['cotton', '#ffffff', 0, 120]],
+    }),
+    fromFront = { light: { to: [0, 0, 1], around: [0, 0, 0] }, high: 0.12 },
+    within = (x, y) => Math.hypot(x, y) < 0.3,
+    bareSkin = measured(await picture([body], frameOf(fromFront)), within),
+    netted = measured(await picture([body], frameOf({ ...fromFront, casters: [net.cast] })), within);
+  check(
+    netted.light < 0.75 * bareSkin.light && netted.light > 0.3 * bareSkin.light && Math.abs(netted.redness / bareSkin.redness - 1) < 0.02,
+    `loose shade takes ${f(100 * (1 - netted.light / bareSkin.light), 0)} % of the light and changes the colour of skin by ${f(100 * (netted.redness / bareSkin.redness - 1), 1)} %`,
+  );
+  net.destroy();
   const wrapped = casters.map((cast) => (pass, matrix) => cast(pass, { matrix: Array.from(matrix) })),
     same = await see2([body, cloth], wrapped);
   check(changed(same, await see2([body, cloth], casters)) === 0, 'the matrix of a shadow map may also come as { matrix }, as NeuralHome gives it');

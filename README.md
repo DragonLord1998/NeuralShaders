@@ -189,6 +189,7 @@ This opens a real Chrome without a window; to use one that is installed already:
 - values for single points, bones, offsets and a colour map do what they should; skin and cloth, drawn into one open pass, throw shadows on each other
 - lids cover the eyes of Alex, Sam and a face of numbers when they are closed, and leave an open face as it was; blinks and sleep take the time they should; a ray meets the closed lid in front of the eye; bones may come in another order
 - a character file is read with its picture, marks and hair, and with its shape file, but not with that of another; the shape files in this repo belong to the characters as they are now
+- the shade of hair and of a loose net makes skin darker, not redder, and lies evenly on the neck of Alex
 - the picture of a character keeps its colours and still flushes; lashes take the same light from near and from afar
 - hair at rest stays as it was combed, swings behind a turning head, keeps its length, stays out of the head, follows soft flesh and wind, hangs closer when wet, and comes to rest; it stays beside the face when the head bows and shakes, smooth when walking, also with uneven pictures of 50 to 100 ms, and on top of a pillow
 
@@ -213,6 +214,7 @@ To move the hair of Alex, 440 guides with 14,000 strands, takes 1.5 ms on the sa
 - Hair does not touch other hair, nor clothes that are not part of the character, nor hands. Furniture is boxes only, the eight nearest, and a pillow has the shape of its box. Only the guides are kept out of the body; a single strand can still cut through a shoulder. Ends that a shoulder holds up may bristle for a moment.
 - Dents move the skin, but do not change how light falls on it.
 - Lashes throw no shadow, and lids do not follow the eyes when these look up or down. Lids move, but cheeks and brows do not go along.
+- How much hair shades the skin under it is worked out for hair as it was combed; when it swings aside, its real shadow goes along, but not this softer one.
 - Freckles, moles, scars, beards and make-up are left to a colour map of your own.
 
 ## Sources
