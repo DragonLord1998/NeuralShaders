@@ -1,4 +1,4 @@
-"""Walks light through many sheets of skin and keeps what comes out in reference.npz. About ten minutes on one core; the result is part of the repo.
+"""Walks light through many sheets of skin and keeps what comes out in reference.npz. About a quarter of an hour on one core; the result is part of the repo.
 
     python train/reference.py
 

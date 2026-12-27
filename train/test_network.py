@@ -1,4 +1,4 @@
-"""How good are the network, the usual cheap ways and the reference itself? In numbers, on skin that nothing was fitted to. About half a minute.
+"""How good are the network, the usual cheap ways and the reference itself? In numbers, on skin that nothing was fitted to. Less than a minute.
 
     python train/test_network.py
 
@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 from export import cheap, colour, colour_fit, network
-from reference import COS, ROUND, THICK, Reference, looked_up
+from reference import COS, CROSS, DEEP, ROUND, THICK, Reference, looked_up
 from scipy.optimize import least_squares
 from train import inputs, samples, soft_step
 from walk import ABSORB, BINS, walk
@@ -47,8 +47,8 @@ dim = walk(9, 9, 200_000, seed=11, melanin=[0, 0.5], upper=0.25)[:, 4]
 flat = np.exp(
     looked_up(
         ref.flat,
-        (np.array([0.15, 0.25, 0.4]), np.array([0.25, 0.25])),
-        (np.array([0, 0.04, 0.1, 0.25, 0.5, 1, 2, 4.0]), np.array([0, 0.5])),
+        (DEEP, np.array([0.25, 0.25])),
+        (CROSS, np.array([0, 0.5])),
         (np.log(ABSORB), np.log(ABSORB)[[4, 4]]),
     )
 )
