@@ -17,5 +17,6 @@ export { shapeFile } from './shape_file.js';
 export { createCharacter } from './character.js';
 export { createFabric } from './fabric.js';
 export { createHair, growLock } from './hair.js';
+export { createScreen, Fit } from './screen.js';
 export { colourOf, hexOf } from './stage.js';
 export { SkinState } from './body_state.js';

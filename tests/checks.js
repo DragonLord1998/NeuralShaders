@@ -917,6 +917,28 @@ export async function run(print) {
     const other = await kit.createCharacter(device, { format, depth, samples: 4 }, ball(0.03, 'skin', [0, 0, 0], 24));
     other.destroy();
   }
+  {
+    // the picture of a page, with the textures that createScreen makes for it
+    const canvas = { clientWidth: 90, clientHeight: 60 },
+      screen = kit.createScreen(device, canvas, OPTIONS),
+      size = screen.begin(1 / 60, { eye: [0, 0, 1], ahead: [0, 0, -1] }),
+      shown = device.createTexture({ size: [size.width, size.height], format: OPTIONS.format, usage: GPUTextureUsage.RENDER_ATTACHMENT }),
+      e = device.createCommandEncoder(),
+      frame = { ...frameOf({ high: 0.12 }), ...size };
+    body.prepare(e, frame);
+    const pass = e.beginRenderPass(screen.pass(shown));
+    body.draw(pass, frame);
+    pass.end();
+    device.queue.submit([e.finish()]);
+    screen.done(1 / 60);
+    await device.queue.onSubmittedWorkDone();
+    check(
+      canvas.width === size.width && size.width >= 90 && screen.fit.scale === 1,
+      `a page can leave the size of its picture to the kit: ${size.width} x ${size.height}`,
+    );
+    screen.destroy();
+    shown.destroy();
+  }
   check(!faults.length, `no complaint from the graphics card ${faults[0] || ''}`);
 
   // 8. time

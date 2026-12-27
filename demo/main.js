@@ -1,5 +1,5 @@
 // The demo: shows each shape with the finished parts of the kit, as any other page would use them. This file owns the camera, the light and the open pass.
-import { SkinState, createCharacter, createHair, growLock, loadCharacter } from '../src/index.js';
+import { SkinState, createCharacter, createHair, createScreen, growLock, loadCharacter } from '../src/index.js';
 import { ball, ear, finger, mouth } from './shapes.js';
 import { MOVES, poseOf, standing } from './pose.js';
 
@@ -140,6 +140,7 @@ async function start() {
   format = navigator.gpu.getPreferredCanvasFormat();
   context = canvas.getContext('webgpu');
   context.configure({ device, format, alphaMode: 'opaque' });
+  screen = createScreen(device, canvas, { format, samples: SAMPLES });
   clock = timing ? stopwatch() : null;
   backdrop = await makeBackdrop();
   buildViews();
@@ -372,22 +373,9 @@ function tell(key, value) {
 }
 
 // ---- one picture ----
-let targets = null,
+let screen,
   last = 0,
   now = 0;
-function sized() {
-  const share = Math.min(devicePixelRatio || 1, 2),
-    w = Math.max(1, Math.round(canvas.clientWidth * share)),
-    h = Math.max(1, Math.round(canvas.clientHeight * share));
-  if (targets?.w === w && targets.h === h) return targets;
-  targets?.colour.destroy();
-  targets?.depth.destroy();
-  canvas.width = w;
-  canvas.height = h;
-  const texture = (f) => device.createTexture({ size: [w, h], format: f, sampleCount: SAMPLES, usage: GPUTextureUsage.RENDER_ATTACHMENT });
-  return (targets = { w, h, colour: texture(format), depth: texture('depth24plus') });
-}
-
 function update(dt) {
   if (shown.view.look) move();
   if (story) {
@@ -450,8 +438,9 @@ function draw(time) {
   now += dt;
   if (shown) {
     update(dt);
-    const { w, h, colour, depth } = sized(),
-      look = eyeOf(),
+    const look = eyeOf(),
+      places = shown.parts.flatMap((p) => (p.places ? Object.values(p.places()) : [])),
+      { width: w, height: h } = screen.begin(dt, { eye: look.eye, ahead: look.away.map((v) => -v), places }),
       { view } = viewOf(look, w / h);
     const a = set.side,
       up = Math.sin(set.height),
@@ -473,16 +462,7 @@ function draw(time) {
     if (clock) e.beginComputePass({ timestampWrites: { querySet: clock.query, beginningOfPassWriteIndex: 0 } }).end();
     for (const p of shown.parts) p.prepare(e, frame);
     const pass = e.beginRenderPass({
-      colorAttachments: [
-        {
-          view: colour.createView(),
-          resolveTarget: context.getCurrentTexture().createView(),
-          loadOp: 'clear',
-          storeOp: 'discard',
-          clearValue: [0.9, 0.9, 0.9, 1],
-        },
-      ],
-      depthStencilAttachment: { view: depth.createView(), depthLoadOp: 'clear', depthStoreOp: 'discard', depthClearValue: 1 },
+      ...screen.pass(context.getCurrentTexture(), [0.9, 0.9, 0.9, 1]),
       ...(clock ? { timestampWrites: { querySet: clock.query, endOfPassWriteIndex: 1 } } : {}),
     });
     backdrop(pass);
@@ -490,6 +470,7 @@ function draw(time) {
     pass.end();
     clock?.after(e);
     device.queue.submit([e.finish()]);
+    screen.done(dt);
   }
   requestAnimationFrame(draw);
 }

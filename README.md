@@ -85,6 +85,24 @@ The time comes from `frame.dt`. Without a call they stay open. If the eyes have 
 - `character.places()` tells where the bones begin that the file names in its roles, `{ head: [x, y, z], ... }`; `places({ hand: 'left_hand' })` or `places({ hand: 10 })` asks for others.
 - `character.points()` gives all points as they are now, with the bones and the offset.
 
+#### A picture that the device can keep up with
+
+`createScreen` gives the canvas its size and makes the textures for it. When the graphics card needs too long, the picture gets fewer points, and more again when there is time, apart for pictures in which something moves (at most 30 ms and 2.6 million points) and for those that stand still (60 ms, 6 million).
+
+```js
+const screen = createScreen(device, canvas, { format, depth: 'depth24plus', samples: 4 });
+// for each picture; dt: seconds since the last one
+const { width, height } = screen.begin(dt, { eye, ahead, places: Object.values(character.places()) });
+character.prepare(encoder, { ...frame, width, height });
+const pass = encoder.beginRenderPass(screen.pass(context.getCurrentTexture(), [0.9, 0.9, 0.9, 1]));
+character.draw(pass, frame);
+pass.end();
+device.queue.submit([encoder.finish()]);
+screen.done(dt);
+```
+
+`ahead` is the direction one looks in, with length 1, and `places` are some points of whoever is in the picture: what is slower than 12 cm a second counts as standing still. The canvas must have its size from the style of the page. Other limits: `createScreen(device, canvas, { format, moving: { most: 1e6, slow: 20, quick: 14, least: 0.4 } })`. `Fit` is the same without textures, for pages that make their own.
+
 #### A quicker start
 
 ```sh
@@ -192,6 +210,7 @@ This opens a real Chrome without a window; to use one that is installed already:
 - a character file is read with its picture, marks and hair, and with its shape file, but not with that of another; the shape files in this repo belong to the characters as they are now
 - the shade of hair and of a loose net makes skin darker, not redder, and lies evenly on the neck of Alex
 - a ray that passes beside the ball or beside Alex finds the skin next to it, and the next place if that one is hidden
+- on made-up graphics cards of different speed the picture gets fewer points until it is in time, more when there is time again, and does not go to and fro
 - the picture of a character keeps its colours and still flushes; lashes take the same light from near and from afar
 - hair at rest stays as it was combed, swings behind a turning head, keeps its length, stays out of the head, follows soft flesh and wind, hangs closer when wet, and comes to rest; it stays beside the face when the head bows and shakes, smooth when walking, also with uneven pictures of 50 to 100 ms, and on top of a pillow
 
