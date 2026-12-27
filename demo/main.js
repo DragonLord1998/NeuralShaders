@@ -1,9 +1,12 @@
 // The demo: shows each shape with the finished parts of the kit, as any other page would use them. This file owns the camera, the light and the open pass.
 import { SkinState, createCharacter, createHair, growLock, loadCharacter, makeHumanMarks } from '../src/index.js';
 import { ball, ear, finger, meet, mouth } from './shapes.js';
+import { MOVES, poseOf, posed, standing } from './pose.js';
 
 const $ = (id) => document.getElementById(id);
-const ALEX = '../NeuralCharacterEngine/examples/alex.glb'; // the free example character, if that repo lies next to this one
+// the free example characters, if that repo lies next to this one
+const ALEX = '../NeuralCharacterEngine/examples/alex.glb',
+  SAM = '../NeuralCharacterEngine/examples/sam.glb';
 const SAMPLES = 4;
 
 // ---- everything that can be set ----
@@ -27,6 +30,9 @@ const set = {
   dark: 1.6,
   red: 0.9,
   rough: 0.3,
+  dye: '#241f1c',
+  stiff: 0.3,
+  wind: 0,
 };
 const SKIN = [
   ['Skin', ['tone', 'Tone', 0, 1], ['blood', 'Blood', -1, 1], ['oil', 'Oil', 0, 1], ['pores', 'Pores and lines', 0, 2]],
@@ -34,6 +40,7 @@ const SKIN = [
 ];
 const EYE = ['Eye', ['iris', 'Colour'], ['pupil', 'Pupil', 0, 1], ['veins', 'Tired', 0, 1], ['tears', 'Tears', 0, 1]];
 const HAIR = ['Hair', ['dark', 'Brown pigment', 0, 8], ['red', 'Red pigment', 0, 4], ['rough', 'Dryness', 0.2, 0.6], ['wet', 'Wet', 0, 1]];
+const LOCKS = ['Hair', ['dye', 'Colour'], ['stiff', 'Stiffness', 0, 1], ['rough', 'Dryness', 0.2, 0.6], ['wind', 'Wind', 0, 6]];
 const LIGHT = [
   'Light',
   ['side', 'Around', -3.14, 3.14],
@@ -70,14 +77,29 @@ const VIEWS = {
   },
   Hair: { groups: [HAIR], make: () => [], hair: true, cam: { far: 0.42, ...turned(0.4) }, hint: 'A lock of 9,000 strands.' },
   Alex: {
+    groups: [...SKIN, EYE, LOCKS],
+    make: async () => [await loadCharacter(ALEX)],
+    cam: { far: 0.72, yaw: 0.35, pitch: 0.02 },
+    // role, how far from where its bone begins, distance, and from where
+    look: {
+      Face: ['head', [0, 0.075, 0.05], 0.72, 0.35],
+      Eyes: ['head', [0, 0.088, 0.09], 0.2, 0.25],
+      Lips: ['head', [0, 0.028, 0.09], 0.2, 0.3],
+      Hair: ['head', [0, 0.0, 0], 1.3, 2.6],
+      Hand: ['hand_l', [0.02, -0.09, 0.02], 0.34, 1.3],
+      Whole: ['hips', [0, -0.1, 0], 3.2, 0.35],
+    },
+    hint: 'Tap to press the skin, drag to turn. Hair and face react to everything on the right.',
+  },
+  Sam: {
     groups: [...SKIN, EYE],
     make: async () => {
-      const alex = await loadCharacter(ALEX);
-      return [{ ...alex, marks: makeHumanMarks(alex) }];
+      const sam = await loadCharacter(SAM);
+      return [{ ...sam, marks: makeHumanMarks(sam) }];
     },
     cam: { far: 0.85, yaw: 0.35, pitch: 0.02 },
-    look: { Face: [0.945, 0.62], Arm: [0.81, 0.9], Whole: [0.52, 3.4] }, // share of the height, distance
-    hint: 'The free example character of the Neural series. Tap to press the skin.',
+    look: { Face: ['head', [0, 0.08, 0.05], 0.85, 0.35], Whole: ['hips', [0, -0.1, 0], 3.4, 0.35] },
+    hint: 'The other free character: no picture, all of its skin comes from numbers.',
   },
 };
 
@@ -206,8 +228,9 @@ async function show(name) {
     console.warn(e.message);
     for (const b of $('views').children) b.ariaPressed = b.textContent === shown?.name;
     say(
-      name === 'Alex'
-        ? 'Alex is not here. Put the repo NeuralCharacterEngine next to this one and serve the folder that holds both, or drop any .glb character onto this page.'
+      name in { Alex: 1, Sam: 1 }
+        ? name +
+            ' is not here. Put the repo NeuralCharacterEngine next to this one and serve the folder that holds both, or drop any .glb character onto this page.'
         : e.message,
     );
     return;
@@ -216,15 +239,13 @@ async function show(name) {
   const old = shown;
   shown = { name, view, meshes, parts, state: meshes.map((m) => new SkinState(m.points.length / 3)), touched: true };
   old?.parts.forEach((p) => p.destroy());
-  let lo = 0,
-    hi = 0;
+  Object.assign(cam, { at: [0, 0, 0] }, view.cam);
+  act = null;
   if (view.look) {
-    const y = meshes[0].points.filter((_, i) => i % 3 === 1);
-    lo = y.reduce((a, b) => Math.min(a, b));
-    hi = y.reduce((a, b) => Math.max(a, b));
+    shown.matrices = poseOf(meshes[0], standing({}, 0));
+    lookAt(Object.values(view.look)[0]);
+    if (parts[0].hair) set.dye = hexOf(meshes[0].hair.colour);
   }
-  shown.height = (share) => lo + (hi - lo) * share;
-  Object.assign(cam, { at: [0, view.look ? shown.height(view.look.Face[0]) : 0, 0] }, view.cam, view.look ? { far: view.look.Face[1] } : {});
   if (view.light) Object.assign(set, view.light);
   else if (old?.view.light) Object.assign(set, { side: 0.55, height: 0.6, strength: 1.7 });
   $('hint').textContent = view.hint;
@@ -233,6 +254,29 @@ async function show(name) {
   buildControls();
   say('');
 }
+
+function boneOf(role) {
+  const { joints, extras } = shown.meshes[0];
+  return Math.max(0, joints.indexOf(extras.neural_character?.roles?.[role] ?? role));
+}
+// Where a bone begins now, and a little further.
+function placeOf([role, by]) {
+  const { places } = shown.meshes[0],
+    j = boneOf(role),
+    m = shown.matrices.subarray(12 * j, 12 * j + 12);
+  // an arm that hangs down has turned axes: what is added to it is not
+  const p = [0, 1, 2].map((a) => places[3 * j + a] + (role.startsWith('hand') ? 0 : by[a]));
+  return [0, 1, 2].map((a) => m[4 * a] * p[0] + m[4 * a + 1] * p[1] + m[4 * a + 2] * p[2] + m[4 * a + 3] + (role.startsWith('hand') ? by[a] : 0));
+}
+const does = (name) => (act = { of: MOVES[name], since: now });
+const lookAt = (look) => Object.assign(cam, { at: placeOf(look), far: look[2], yaw: look[3], pitch: 0.02 });
+const hexOf = (c) =>
+  '#' +
+  Array.from(c, (v) =>
+    Math.round(255 * (v < 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055))
+      .toString(16)
+      .padStart(2, '0'),
+  ).join('');
 
 function buildViews() {
   for (const name of Object.keys(VIEWS)) {
@@ -250,7 +294,8 @@ const ACTS = {
   Shower: { pour: 1 },
   'Cold wind': { heat: 0, chill: 1, wind: 1 },
 };
-let story = null; // the numbers that change by themselves
+let story = null, // the numbers that change by themselves
+  act = null; // what the character does
 
 function buildControls() {
   const box = $('controls');
@@ -274,11 +319,8 @@ function buildControls() {
     }
     f.append(row);
   };
-  if (shown.view.look)
-    buttons(field('Look at'), Object.keys(shown.view.look), (n) => {
-      const [share, far] = shown.view.look[n];
-      Object.assign(cam, { at: [n === 'Arm' ? 0.32 : 0, shown.height(share), 0], far });
-    });
+  if (shown.view.look) buttons(field('Look at'), Object.keys(shown.view.look), (n) => lookAt(shown.view.look[n]));
+  if (shown.view.look) buttons(field('Move'), Object.keys(MOVES), does);
   // eyes and hair do not use the network
   const light = shown.view.groups.includes(SKIN[0]) || shown.name === 'Tones' ? LIGHT : LIGHT.filter((r) => r[0] !== 'learned');
   for (const [title, ...rows] of [...shown.view.groups, light]) {
@@ -316,20 +358,25 @@ function change(key, value) {
   shown.touched = true;
 }
 function begin(name) {
-  const { pour, ...act } = ACTS[name];
+  const { pour, ...weather } = ACTS[name];
   story ??= Object.assign(new SkinState(1), { pace: 6 });
   for (const k of ['blood', 'sweat', 'wet', 'cold']) story[k][0] = set[k];
-  story.base = Float32Array.of(set.blood);
-  Object.assign(story, act);
+  story.flush[0] = set.blood;
+  Object.assign(story, weather);
   if (pour) story.pour(pour);
+  if (weather.wind !== undefined) tell('wind', 4 * weather.wind);
+  shown.touched = true;
 }
 function follow() {
-  for (const k of ['blood', 'sweat', 'wet', 'cold']) set[k] = story[k][0];
-  for (const i of document.querySelectorAll('input[type=range]'))
-    if (['blood', 'sweat', 'wet', 'cold'].includes(i.dataset.key)) {
-      i.value = set[i.dataset.key];
-      i.previousElementSibling.value = (+i.value).toFixed(2);
-    }
+  for (const k of ['blood', 'sweat', 'wet', 'cold']) tell(k, story[k][0]);
+}
+// Sets a number and the slider that shows it.
+function tell(key, value) {
+  set[key] = value;
+  const input = document.querySelector(`input[data-key=${key}]`);
+  if (!input) return;
+  input.value = value;
+  input.previousElementSibling.value = (+value).toFixed(2);
 }
 
 // ---- one picture ----
@@ -350,6 +397,7 @@ function sized() {
 }
 
 function update(dt) {
+  if (shown.view.look) move();
   if (story) {
     story.step(dt);
     follow();
@@ -358,20 +406,49 @@ function update(dt) {
   meshes.forEach((m, k) => {
     const s = state[k],
       part = parts[k];
-    if (shown.touched) part.look({ ...set, tone: m.tone ?? set.tone });
+    if (shown.touched) {
+      part.look({ ...set, tone: m.tone ?? set.tone });
+      part.hair?.look({ colour: set.dye, rough: set.rough, stiffness: set.stiff });
+    }
     const pressed = s.any;
     if (pressed) {
       s.pressed.forEach((p, i) => (s.pressed[i] = p * Math.exp(-dt / 0.7)));
       s.any = s.pressed.some((p) => p > 0.004);
     }
     if (shown.touched || story || pressed)
-      part.values({ blood: pressed ? s.pressed.map((p) => set.blood * (1 - p) - p) : set.blood, sweat: set.sweat, wet: set.wet, cold: set.cold });
+      part.values({
+        blood: pressed ? s.pressed.map((p) => set.blood * (1 - p) - p) : set.blood,
+        sweat: set.sweat,
+        wet: set.wet,
+        cold: set.cold,
+        wind: [-set.wind, 0, -0.3 * set.wind],
+      });
   });
   if (shown.view.hair) {
     parts.at(-1).look({ dark: set.dark, red: set.red, rough: set.rough });
     parts.at(-1).values({ wet: set.wet });
   }
   shown.touched = false;
+}
+
+// The character stands, breathes, looks at whoever looks at it, and does what it was told.
+function move() {
+  const m = shown.meshes[0],
+    t = act ? now - act.since : 0;
+  if (act && t > act.of[0]) act = null;
+  const { eye } = eyeOf(),
+    head = shown.matrices.subarray(12 * boneOf('head')),
+    near = (v, most) => Math.max(-most, Math.min(most, v));
+  shown.gaze ??= { eye_l: [0, 0], eye_r: [0, 0] };
+  for (const [name, looks] of Object.entries(shown.gaze)) {
+    const to = placeOf([name, [0, 0, 0]]).map((v, a) => eye[a] - v),
+      [x, y, z] = [0, 1, 2].map((a) => head[a] * to[0] + head[4 + a] * to[1] + head[8 + a] * to[2]), // as the head sees it
+      side = Math.atan2(x, z),
+      goal = Math.abs(side) > 1.3 ? [0, 0] : [near(side, 0.42), near(-Math.atan2(y, Math.hypot(x, z)), 0.16)];
+    goal.forEach((v, k) => (looks[k] += (v - looks[k]) * 0.2));
+  }
+  shown.matrices = poseOf(m, standing(act ? act.of[1](t) : {}, now, shown.gaze));
+  shown.parts[0].pose(shown.matrices);
 }
 
 function draw(time) {
@@ -474,12 +551,13 @@ function press(e) {
     y = (1 - ((e.clientY - box.top) / box.height) * 2) * t;
   const way = unit(look.right.map((r, i) => r * x + look.up[i] * y - look.away[i]));
   shown.meshes.forEach((m, k) => {
-    const at = meet(m, look.eye, way);
+    const x = shown.view.look ? posed(m, shown.matrices) : m.points,
+      at = meet({ ...m, points: x }, look.eye, way);
     if (!at) return;
     const s = shown.state[k],
       wideAs = Math.min(0.006, cam.far * 0.04);
     for (let i = 0; i < s.points; i++) {
-      const d = Math.hypot(m.points[3 * i] - at[0], m.points[3 * i + 1] - at[1], m.points[3 * i + 2] - at[2]) / wideAs;
+      const d = Math.hypot(x[3 * i] - at[0], x[3 * i + 1] - at[1], x[3 * i + 2] - at[2]) / wideAs;
       if (d < 2) s.pressed[i] = Math.max(s.pressed[i], Math.exp(-d * d * 1.4));
     }
     s.any = true;
@@ -503,7 +581,9 @@ window.demo = {
   cam,
   show,
   begin,
+  does,
   change,
+  lookAt: (name) => lookAt(shown.view.look[name]),
   get shown() {
     return shown;
   },

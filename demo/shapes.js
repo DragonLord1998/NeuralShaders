@@ -9,7 +9,7 @@ function sheet(across, along, f, { round = false } = {}) {
     for (let i = 0; i <= across; i++) {
       const [x, y, z, lip = 0, nail = 0, up = 0] = f(round && i === across ? 0 : i / across, j / along);
       points.push(x, y, z);
-      marks.push(lip, nail, up, 0);
+      marks.push(lip, nail, 0, up);
     }
   const w = across + 1;
   for (let j = 0; j < along; j++)
