@@ -938,6 +938,37 @@ export async function run(print) {
   const step = (a, b, v) => ((u) => u * u * (3 - 2 * u))(Math.min(1, Math.max(0, (v - a) / (b - a)))),
     before = { at: [0, 0, 0.07], apart: 0.056 },
     zone = (y) => 0.92 * before.apart * step(-2.7, -1.1, y / before.apart) * (1 - step(-0.35, 0.35, y / before.apart));
+  {
+    // the shape of the head from the front, as a shadow map gets it, with and without the hair
+    const wide = 256,
+      map = device.createTexture({ size: [wide, wide], format: 'depth32float', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC }),
+      who = await kit.createCharacter(device, { ...OPTIONS, shadow: 512 }, wig()),
+      matrix = Float32Array.of(4, 0, 0, 0, 0, 4, 0, 0, 0, 0, -1, 0, 0, 0, 0.5, 1);
+    await picture([who], frameOf());
+    const covered = async (given) => {
+      const encoder = device.createCommandEncoder(),
+        read = device.createBuffer({ size: 4 * wide * wide, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }),
+        pass = encoder.beginRenderPass({
+          colorAttachments: [],
+          depthStencilAttachment: { view: map.createView(), depthClearValue: 1, depthLoadOp: 'clear', depthStoreOp: 'store' },
+        });
+      who.cast(pass, given);
+      pass.end();
+      encoder.copyTextureToBuffer({ texture: map }, { buffer: read, bytesPerRow: 4 * wide }, [wide, wide]);
+      device.queue.submit([encoder.finish()]);
+      await read.mapAsync(GPUMapMode.READ);
+      const share = new Float32Array(read.getMappedRange()).reduce((sum, d) => sum + (d < 1), 0) / (wide * wide);
+      read.destroy();
+      return share;
+    };
+    const [all, given, bald] = [await covered(matrix), await covered({ matrix }), await covered({ matrix, hair: false })];
+    check(
+      all === given && bald > 0.02 && bald < 0.9 * all,
+      `a character throws its shadow without hair if asked to: ${f(100 * bald, 1)} % of the map instead of ${f(100 * all, 1)} %`,
+    );
+    who.destroy();
+    map.destroy();
+  }
   const furthest = [];
   for (const face of [undefined, before]) {
     const made = wig({ turn: -0.48 }); // the gap in front of the face

@@ -667,7 +667,8 @@ export async function createCharacter(device, options, given) {
       stage.prepare(encoder, frame, middle, size, character.cast);
       strands?.light(encoder, frame);
     },
-    // draws its shape into a shadow map, its own or that of another part. matrix: from the room to that map, 16 numbers, or { matrix } as NeuralHome gives it
+    // draws its shape into a shadow map, its own or that of another part. matrix: from the room to that map, 16 numbers, or { matrix } as NeuralHome gives it;
+    // { matrix, hair: false } leaves the hair out, which is most of the work and not needed where only feet and hands count
     cast(pass, matrix) {
       pass.setPipeline(castPipe);
       stage.castFrom(pass, matrix);
@@ -676,7 +677,7 @@ export async function createCharacter(device, options, given) {
       pass.setVertexBuffer(1, buffers.hang);
       pass.setIndexBuffer(buffers.faces, 'uint32');
       for (const p of solid) pass.drawIndexed(p.count, 1, p.from);
-      strands?.cast(pass, matrix);
+      if (matrix.hair !== false) strands?.cast(pass, matrix);
     },
     draw(pass) {
       pass.setBindGroup(0, stage.group);
