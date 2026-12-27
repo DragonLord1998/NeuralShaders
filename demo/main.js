@@ -89,7 +89,7 @@ const VIEWS = {
       Hand: ['hand_l', [0.02, -0.09, 0.02], 0.34, 1.3],
       Whole: ['hips', [0, -0.1, 0], 3.2, 0.35],
     },
-    hint: 'Tap to press the skin, drag to turn. Hair and face react to everything on the right.',
+    hint: 'Tap to press the skin, drag to turn. Hair and face react to all the sliders and buttons.',
   },
   Sam: {
     groups: [...SKIN, EYE],
