@@ -2,6 +2,7 @@
 // face made from numbers, and for the example characters if NeuralCharacterEngine lies beside this folder. npm test runs it.
 import { existsSync, readFileSync } from 'node:fs';
 import { readCharacter } from '../src/glb.js';
+import { lashesOf } from '../src/lashes.js';
 import { Blink, lidsOf } from '../src/lids.js';
 import { pointsOf, rayMeets } from '../src/touch.js';
 import { face } from './face.js';
@@ -183,5 +184,27 @@ plain.set({ closed: 0.7, within: 0 });
 check(
   Math.min(...tired.slice(200)) > 0.399 && Math.max(...tired.slice(200)) === 1 && Math.abs(plain.step(0) - 0.7) < 1e-9,
   'half closed they still blink, and with `within: 0` they are where they should be at once',
+);
+
+// ---- lashes ----
+// one that is bent: a tube of three corners, 8 mm long and 0.1 mm thick, that gets finer to its tip
+const tube = [],
+  sides = [];
+for (let r = 0; r < 6; r++)
+  for (let k = 0; k < 3; k++) {
+    const thin = (0.00005 * (6 - r)) / 6,
+      turn = (2 * Math.PI * k) / 3;
+    tube.push(thin * Math.cos(turn), 0.0002 * r * r + thin * Math.sin(turn), 0.0016 * r);
+    if (r < 5) sides.push(...[0, 1, 3, 1, 4, 3].map((v) => 3 * r + (v < 3 ? (k + v) % 3 : 3 + ((k + v) % 3))));
+  }
+const lash = lashesOf({ points: Float32Array.from(tube), faces: Uint32Array.from(sides) }, 0, sides.length / 3),
+  before = lash.lines.slice(),
+  rests = lash.follow(Float32Array.from(tube)),
+  lifts = lash.follow(Float32Array.from(tube, (v, i) => v + (i % 3 === 1 ? 0.01 : 0))),
+  off = Math.max(...lash.lines.map((v, i) => Math.abs(v - before[i] - (i % 6 === 1 ? 0.01 : 0)))),
+  ends = [2, 12 * 6 + 2].map((i) => before[i]);
+check(
+  lash.count === 14 && Math.abs(Math.abs(ends[0] - ends[1]) - 0.008) < 1e-6 && !rests && lifts && off < 1e-6,
+  'a lash is a line from root to tip; it is worked out anew only when the face there has moved, and then moves along',
 );
 process.exit(ok ? 0 : 1);

@@ -446,11 +446,10 @@ export async function createCharacter(device, options, given) {
       p.paint = painted.includes(p) ? [...plain, 1] : [1, 1, 1, 0];
       p.cloth = { colour: mesh.colours?.[p.name] || [0.3, 0.32, 0.35], rough: 0.7, fuzz: 0.4, thread: 0.0009 };
       if (p.lashes) {
-        const { like, more, at, faces: own } = p.lashes,
+        const { like, more, lines, faces: own } = p.lashes,
           same = new Uint16Array(8 * like.length);
         like.forEach((i, v) => same.set(hang.subarray(8 * i, 8 * i + 8), 8 * v));
-        p.line = at(home);
-        p.memory = [filled(device, p.line, U.VERTEX), filled(device, same, U.VERTEX), filled(device, more, U.VERTEX), filled(device, own, U.INDEX)];
+        p.memory = [filled(device, lines, U.VERTEX), filled(device, same, U.VERTEX), filled(device, more, U.VERTEX), filled(device, own, U.INDEX)];
         p.count = own.length;
       }
     }
@@ -559,7 +558,7 @@ export async function createCharacter(device, options, given) {
       skinNow = null;
       const x = by ? moved : home;
       device.queue.writeBuffer(buffers.at, 0, interleave(x, by ? normals || remake(x, movedNormals) : homeNormals, now));
-      for (const p of parts) if (p.lashes) device.queue.writeBuffer(p.memory[0], 0, p.lashes.at(x, p.line));
+      for (const p of parts) if (p.lashes?.follow(x)) device.queue.writeBuffer(p.memory[0], 0, p.lashes.lines);
       strands?.moves?.offset(by);
     },
     // How far something presses the skin in, metres, n x 3 as offset, but without another shape for the light: an array, or { buffer, offset, size } on the

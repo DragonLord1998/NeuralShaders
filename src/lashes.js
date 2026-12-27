@@ -56,7 +56,8 @@ function ringsOf({ points: x, faces }, from, to) {
 }
 
 /* What the pipeline of the lashes needs, or null: two corners at each place along each lash.
-   at(x): the lines for the points x (n x 3) of the whole mesh, as (place, direction) for every corner
+   lines: (place, direction) for every corner
+   follow(x): brings lines up to date with the points x (n x 3) of the whole mesh; false if the lashes have not moved since the last time
    like: for every corner, the point of the mesh whose bones it follows
    more: for every corner side (-1 or 1), thickness in metres, how far along (0 root, 1 tip), a number of its own */
 export function lashesOf(mesh, from, to) {
@@ -104,31 +105,66 @@ export function lashesOf(mesh, from, to) {
       }
     }
   });
-  const at = (x, out = new Float32Array(6 * count)) => {
-    lashes.forEach((rings, l) => {
-      const c = middles(x, rings),
-        last = c.length - 1;
-      for (let p = 0; p < PLACES; p++) {
-        const [k, f] = between(along[l], p / (PLACES - 1)),
-          g = f * f;
-        const line = [0, 1, 2].map((a) => {
-          // a smooth curve through the middles
-          const b = c[k][a],
-            d = c[Math.min(k + 1, last)][a],
-            m = (d - c[Math.max(k - 1, 0)][a]) / 2,
-            n = (c[Math.min(k + 2, last)][a] - b) / 2;
-          return [
-            (2 * g * f - 3 * g + 1) * b + (g * f - 2 * g + f) * m + (3 * g - 2 * g * f) * d + (g * f - g) * n,
-            (6 * g - 6 * f) * (b - d) + (3 * g - 4 * f + 1) * m + (3 * g - 2 * f) * n,
-          ];
-        });
-        const v = [...line.map((c) => c[0]), ...line.map((c) => c[1])],
-          o = 12 * (l * PLACES + p);
-        out.set(v, o);
-        out.set(v, o + 6);
+  // This happens in every picture in which flesh moves, so all that does not change is laid out in a row: the points of ring after ring, and for each place
+  // along a lash the four rings round it and how far it lies between the two in the middle.
+  const rings = lashes.flat(),
+    begin = Uint32Array.from([
+      0,
+      ...rings.map(
+        (
+          (sum) => (ring) =>
+            (sum += ring.length)
+        )(0),
+      ),
+    ]),
+    points = Uint32Array.from(rings.flat()),
+    middle = new Float64Array(3 * rings.length).fill(NaN),
+    round = new Uint32Array(4 * PLACES * lashes.length),
+    share = new Float64Array(PLACES * lashes.length),
+    lines = new Float32Array(6 * count);
+  let first = 0;
+  lashes.forEach((own, l) => {
+    const last = own.length - 1;
+    for (let p = 0; p < PLACES; p++) {
+      const [k, f] = between(along[l], p / (PLACES - 1)),
+        o = l * PLACES + p;
+      round.set(
+        [Math.max(k - 1, 0), k, Math.min(k + 1, last), Math.min(k + 2, last)].map((r) => 3 * (first + r)),
+        4 * o,
+      );
+      share[o] = f;
+    }
+    first += own.length;
+  });
+  const follow = (x) => {
+    let moved = false;
+    for (let r = 0; r < rings.length; r++) {
+      const long = begin[r + 1] - begin[r];
+      for (let a = 0; a < 3; a++) {
+        let c = 0;
+        for (let k = begin[r]; k < begin[r + 1]; k++) c += x[3 * points[k] + a] / long;
+        if (c === middle[3 * r + a]) continue;
+        middle[3 * r + a] = c;
+        moved = true;
       }
-    });
-    return out;
+    }
+    if (!moved) return false;
+    for (let o = 0; o < share.length; o++) {
+      const f = share[o],
+        g = f * f;
+      for (let a = 0; a < 3; a++) {
+        // a smooth curve through the middles
+        const b = middle[round[4 * o + 1] + a],
+          d = middle[round[4 * o + 2] + a],
+          m = (d - middle[round[4 * o] + a]) / 2,
+          n = (middle[round[4 * o + 3] + a] - b) / 2,
+          v = 12 * o + a;
+        lines[v] = lines[v + 6] = (2 * g * f - 3 * g + 1) * b + (g * f - 2 * g + f) * m + (3 * g - 2 * g * f) * d + (g * f - g) * n;
+        lines[v + 3] = lines[v + 9] = (6 * g - 6 * f) * (b - d) + (3 * g - 4 * f + 1) * m + (3 * g - 2 * f) * n;
+      }
+    }
+    return true;
   };
-  return { count, lashes: lashes.length, like, more, faces, at };
+  follow(mesh.points);
+  return { count, lashes: lashes.length, like, more, faces, lines, follow };
 }
