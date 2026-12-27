@@ -22,11 +22,13 @@ struct SkinSurface {
   learned: f32,    // 1: light spreads by the network, 0: the cheap way
   time: f32,       // seconds, for drops that run
   shade: f32,      // how much of the light of the room comes through hair or whatever else is no skin, 0 to 1
+  flow: f32,       // how much water runs over it, 0 to 1; below 0: not known, then drops run where there is much sweat or water
+  gathers: f32,    // how easily sweat gathers to beads, 0 to 1: 1 on brow and nose
 }
 // Dry, resting skin of a middle tone, to be changed from there.
 fn skinAt(at: vec3f, normal: vec3f, toEye: vec3f, rest: vec3f, restNormal: vec3f) -> SkinSurface {
   return SkinSurface(at, normal, toEye, rest, restNormal, vec3f(0, -1, 0), vec3f(0), vec3f(0), vec3f(0), vec3f(0),
-    0, 0.1, 1, 0.35, 0, 0.35, 0, 0, 0, 1, 0, 0, 0, 0, vec3f(1), 0, 1, 0, 1);
+    0, 0.1, 1, 0.35, 0, 0.35, 0, 0, 0, 1, 0, 0, 0, 0, vec3f(1), 0, 1, 0, 1, -1, 1);
 }
 
 struct SkinReady {
@@ -75,7 +77,7 @@ fn skinReady(given: SkinSurface) -> SkinReady {
   r.base = skinColour(melanin, flush + full * (1 - s.painted)) * s.tint;
 
   // Water, sweat, the moist film of lips, the smooth plate of a nail.
-  r.film = film(s.rest, s.restNormal, s.down, s.sweat * bare, s.wet, s.time, foot);
+  r.film = filmOf(s.rest, s.restNormal, s.down, s.sweat * bare, s.wet, s.flow, s.gathers, s.time, foot);
   let moist = 0.45 * s.lip * mix(0.6, 1.0, s.oil);
   r.film.rough = mix(r.film.rough, 0.27, moist * (1 - r.film.cover)); r.film.cover = max(r.film.cover, moist);
   r.film.rough = mix(r.film.rough, 0.16, s.moist); r.film.cover = max(r.film.cover, 0.85 * s.moist);
@@ -86,7 +88,7 @@ fn skinReady(given: SkinSurface) -> SkinReady {
     r.film.cover = max(r.film.cover, s.nail); r.film.rough = mix(r.film.rough, mix(0.24, 0.10, s.wet), s.nail); r.film.f0 = mix(0.02, 0.045, s.nail);
   }
   // The way light spreads was learned for skin: with a colour whiter than any skin more would come out than went in.
-  r.base = clamp(underWater(r.base, r.film.cover * bare), vec3f(0.002), vec3f(0.9));
+  r.base = clamp(underWater(r.base, r.film.cover * bare * select(1.0, 1.5, s.flow >= 0 && s.wet > 0)), vec3f(0.002), vec3f(0.9));
 
   r.fine = tilt(s.normal, s.atX, s.atY, vec2f(dot(slope, s.restX), dot(slope, s.restY)));
   // Red light has forgotten the bumps when it comes out again, blue still shows them.
@@ -116,12 +118,15 @@ fn skinLitBy(r: SkinReady, l: Light, shown: vec3f) -> vec3f {
   inside += max(vec3f(dot(r.red, l.to), dot(r.green, l.to), dot(r.blue, l.to)), vec3f(0)) - max(c, 0);
   // Drops gather light on the side away from the lamp.
   inside *= 1 + clamp(0.8 * dot(s.normal - r.wetNormal, l.to), -0.3, 0.3) * r.film.cover;
-  let out = (1 - skinGlance(r, clamp(dot(s.normal, s.toEye), 0, 1))) * (1 - skinGlance(r, clamp(c, 0, 1)));
+  let nv = clamp(dot(s.normal, s.toEye), 0, 1);
+  let out = (1 - skinGlance(r, nv)) * (1 - skinGlance(r, clamp(c, 0, 1)));
   var colour = r.base * max(inside, vec3f(0)) * shown * out;
   if (l.shown > 0 && c > -0.3) {
-    let a = max(r.rough * r.rough, 0.02); let w = max(r.film.rough * r.film.rough, 0.004);
+    let a = max(r.rough * r.rough, 0.02); let w = max(pow(r.film.rough + r.film.glow, 2), 0.004);
     let dry = r.shine * (0.82 * ggx(r.fine, s.toEye, l.to, a, r.f0) + 0.18 * ggx(r.fine, s.toEye, l.to, a * 0.35, r.f0));
-    colour += mix(dry, ggx(r.wetNormal, s.toEye, l.to, w, r.film.f0), r.film.cover) * l.shown * smoothstep(-0.05, 0.05, c);
+    // Seen or lit along the surface, water throws back nearly all by itself.
+    let glint = 1 + (r.film.glint - 1) * smoothstep(0.0, 0.5, min(c, nv));
+    colour += mix(dry, glint * ggx(r.wetNormal, s.toEye, l.to, w, r.film.f0), r.film.cover) * l.shown * smoothstep(-0.05, 0.05, c);
   }
   return colour * l.colour;
 }

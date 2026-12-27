@@ -297,6 +297,28 @@ export async function run(print) {
     redder(1) > 1.3 && Math.abs(redder(2) - 1) < 1e-3 && Math.abs(dimmed[9] / dimmed[1] - 0.3) < 1e-3,
     `the shade of skin is warm (${f(redder(1))} times redder), the shade of hair only dark (${f(redder(2), 3)})`,
   );
+  // sweat on 6 x 6 cm of skin; g.x: how much, g.y: how easily it beads there
+  const beaded = async (sweat, gathers) => {
+    const many = 4096,
+      out = await compute(
+        `${COMPUTE}${alone.moisture}@compute @workgroup_size(1) fn go(@builtin(global_invocation_id) i: vec3u) {
+          let g = given[i.x]; let at = vec3f(f32(i.x % 64), f32(i.x / 64), 0) * 0.00094;
+          let m = filmOf(at, vec3f(0, 0, 1), vec3f(0, -1, 0), g.x, 0, 0, g.y, 1, 0.0002); made[i.x] = vec4f(m.cover, length(m.slope), m.rough, 0); }`,
+        Float32Array.from({ length: 4 * many }, (_, k) => [sweat, gathers, 0, 0][k % 4]),
+        4 * many,
+      );
+    let [cover, drops] = [0, 0];
+    for (let i = 0; i < 4 * many; i += 4) {
+      cover += out[i] / many;
+      drops += (out[i + 1] > 0.05) / many;
+    }
+    return { cover, drops };
+  };
+  const [little, brow, cheek, much] = [await beaded(0.11, 1), await beaded(0.35, 1), await beaded(0.35, 0.35), await beaded(1, 1)];
+  check(
+    little.cover > 0.08 && little.cover < 0.3 && little.drops === 0 && brow.drops > 0.02 && cheek.drops === 0 && much.drops > 3 * brow.drops,
+    `a little sweat is a faint shine (${f(100 * little.cover, 0)} %), at 0.35 beads cover ${f(100 * brow.drops, 1)} % of the brow and none of the cheek, at 1 ${f(100 * much.drops, 0)} %`,
+  );
   // white cloth; g.y: roughness, g.z: fuzz, g.w: water
   const cloths = [0.08, 0.3, 0.7, 1].flatMap((angle) => [[angle, 0.32, 0.05, 0], [angle, 0.85, 1, 0], [angle, 0.7, 0.3, 1]]); // prettier-ignore
   const clothEnergy = await compute(
@@ -322,7 +344,7 @@ export async function run(print) {
   // 4. pictures of a ball of skin, 6 cm wide
   const mesh = ball(0.03),
     body = await kit.createCharacter(device, OPTIONS, mesh);
-  const rest = { blood: 0, sweat: 0, wet: 0, cold: 0 },
+  const rest = { blood: 0, sweat: 0, wet: 0, cold: 0, runs: null },
     see = async (values, look = {}, frame = {}) => {
       body.values({ ...rest, ...values });
       body.look({ tone: 0.35, oil: 0.4, learned: true, ...look });
@@ -382,6 +404,50 @@ export async function run(print) {
     changed(run1, run2) > 200 && changed(still1, still2) === 0,
     `at full sweat drops run: ${changed(run1, run2)} pixels change in two seconds; at half they stand still: ${changed(still1, still2)}`,
   );
+  // water: with `runs` drops run by it alone, and what only clings stays in place
+  const later = async (values) => [await see(values, {}, { time: 10 }), await see(values, {}, { time: 12 })],
+    right = Float32Array.from({ length: mesh.points.length / 3 }, (_, i) => +(mesh.points[3 * i] > 0.004)),
+    [unknown, clings, flows, beside, sweats] = [
+      await later({ wet: 1 }),
+      await later({ wet: 1, runs: 0 }),
+      await later({ wet: 1, runs: 1 }),
+      await later({ wet: 1, runs: right }),
+      await later({ sweat: 1, runs: 0 }),
+    ],
+    left = beside.map((p) => p.map((v, i) => ((i >> 2) % SIZE < SIZE * 0.48 ? v : 0)));
+  check(
+    changed(...unknown) > 200 && changed(...flows) > 200 && changed(...clings) === 0 && changed(...sweats) === 0,
+    `water that runs moves (${changed(...flows)} pixels in two seconds), what only clings does not (${changed(...clings)}); without runs drops run wherever it is wet (${changed(...unknown)})`,
+  );
+  check(
+    changed(...left) === 0 && changed(...beside) > 100,
+    `and it runs only at the points where it is said to: ${changed(...beside)} pixels, ${changed(...left)} of them on the other side`,
+  );
+  const clear = measured(await see({}, { pores: 0 }), matt),
+    drying = measured(await see({ wet: 0.5, runs: 0 }, { pores: 0 }), matt);
+  check(
+    drying.fine > 2 * clear.fine,
+    `water that clings stands in beads: ${f(100 * drying.fine, 1)} % from place to place against ${f(100 * clear.fine, 1)} %`,
+  );
+  {
+    // drops fall from the lowest point of the ball
+    const low = [...right.keys()].reduce((best, i) => (mesh.points[3 * i + 1] < mesh.points[3 * best + 1] ? i : best), 0),
+      under = (p) =>
+        changed(
+          p,
+          dry.map((v, i) => (i >> 2 < SIZE * SIZE * 0.95 ? p[i] : v)),
+        );
+    body.values({ ...rest, drips: [{ at: low, much: 0.4 }] });
+    let falls = 0;
+    for (let k = 0; k < 60 && !falls; k++) {
+      falls = under(await picture([body], { ...frameOf({ high: 0.07 }), dt: 0.02 }));
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    body.values({ drips: [] });
+    for (let k = 0; k < 40; k++) await picture([body], { ...frameOf({ high: 0.07 }), dt: 0.1 });
+    const gone = under(await picture([body], frameOf({ high: 0.07 })));
+    check(falls > 5 && gone === 0, `drops fall off where water drips: one is seen in ${falls} pixels, and none when it has stopped`);
+  }
   const goose = measured(await see({ cold: 1 }, { pores: 0 }), matt);
   check(
     goose.fine > 3 * even.fine && goose.light > even.light && goose.redness < even.redness,
@@ -1036,6 +1102,8 @@ export async function run(print) {
         'dry, network': [{}, {}],
         'sweat 1, network': [{ sweat: 1 }, {}],
         'wet 1, network': [{ wet: 1 }, {}],
+        'wet 1 and water that runs': [{ wet: 1, runs: 1 }, {}],
+        'wet 1, nothing runs': [{ wet: 1, runs: 0 }, {}],
         'cold 1, network': [{ cold: 1 }, {}],
       };
     for (const [name, [values, given]] of Object.entries(kinds)) {

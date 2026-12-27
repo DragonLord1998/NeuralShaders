@@ -17,6 +17,7 @@ const set = {
   pores: 1,
   sweat: 0,
   wet: 0,
+  runs: 0,
   cold: 0,
   learned: true,
   side: 0.55,
@@ -37,7 +38,7 @@ const set = {
 };
 const SKIN = [
   ['Skin', ['tone', 'Tone', 0, 1], ['blood', 'Blood', -1, 1], ['oil', 'Oil', 0, 1], ['pores', 'Pores and lines', 0, 2]],
-  ['Water and cold', ['sweat', 'Sweat', 0, 1], ['wet', 'Wet', 0, 1], ['cold', 'Cold', 0, 1]],
+  ['Water and cold', ['sweat', 'Sweat', 0, 1], ['wet', 'Wet', 0, 1], ['runs', 'Running water', 0, 1], ['cold', 'Cold', 0, 1]],
 ];
 const EYE = ['Eye', ['iris', 'Colour'], ['pupil', 'Pupil', 0, 1], ['veins', 'Tired', 0, 1], ['tears', 'Tears', 0, 1]];
 const LIDS = ['Eyelids', ['closed', 'Closed', 0, 1]];
@@ -401,6 +402,7 @@ function update(dt) {
         blood: pressed ? s.pressed.map((p) => set.blood * (1 - p) - p) : set.blood,
         sweat: set.sweat,
         wet: set.wet,
+        runs: set.runs || null, // at 0 drops run wherever it is very wet
         cold: set.cold,
         wind: [-set.wind, 0, -0.3 * set.wind],
       });

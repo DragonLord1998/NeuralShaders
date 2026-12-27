@@ -1,5 +1,5 @@
 // Reading a .glb file: needs no browser. The file is put together here, with everything a character can carry. npm test runs it.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { readCharacter } from '../src/glb.js';
 import { thicknessOf } from '../src/hair_shape.js';
 import { shapeFile } from '../src/shape_file.js';
@@ -133,6 +133,20 @@ if (existsSync(alex)) {
     `hair shades the neck of Alex evenly: from one point to the next by ${usual.toFixed(2)} in three of four places, ${darkest.toFixed(2)} at the darkest`,
   );
 }
+// names that WGSL keeps for itself: a browser would refuse them, but only when it is asked
+const KEPT =
+  /^(NULL|Self|abstract|active|alignas|alignof|as|asm|async|attribute|auto|await|become|cast|catch|class|common|compile|concept|constexpr|crate|debugger|decltype|delete|demote|do|dynamic_cast|enum|explicit|export|extends|extern|external|fallthrough|filter|final|finally|friend|from|get|goto|groupshared|highp|impl|implements|import|inline|instanceof|interface|layout|lowp|macro|match|mediump|meta|mod|module|move|mut|mutable|namespace|new|nil|noexcept|noinline|nointerpolation|non_coherent|noperspective|null|nullptr|of|operator|package|packoffset|pass|patch|pixelfragment|precise|precision|premerge|priv|protected|pub|public|readonly|ref|regardless|register|require|resource|restrict|self|set|shared|sizeof|smooth|snorm|static|static_assert|std|subroutine|super|target|template|this|thread_local|throw|trait|try|type|typedef|typeid|typename|typeof|union|unless|unorm|unsafe|unsized|use|using|varying|virtual|volatile|wgsl|where|with|writeonly|yield)$/;
+const wrong = [];
+for (const file of readdirSync(new URL('../src/', import.meta.url))) {
+  const text = readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8');
+  for (const [, code] of text.matchAll(/\/\* wgsl \*\/ `([^`]*)`/g))
+    for (const [, made, told] of code
+      .replace(/\/\/.*/g, '')
+      .matchAll(/\b(?:let|var|const|fn|struct)(?:<[^>]*>)? +(\w+)|\b(\w+) ?: ?(?:vec|mat|f32|u32|i32|bool|array|ptr|[A-Z])/g))
+      if (KEPT.test(made || told)) wrong.push(`${file}: ${made || told}`);
+}
+check(!wrong.length, `no name in the shaders is one that WGSL keeps for itself ${wrong.join(', ')}`);
+
 // a slip of the pen shows here in a moment, not after the browser has started
 const whole = await import('../src/index.js').catch((e) => e);
 check(whole.createCharacter && whole.hexOf(whole.colourOf('#8a3f1f')) === '#8a3f1f', `every module can be loaded ${whole.message || ''}`);

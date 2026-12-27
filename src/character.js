@@ -21,6 +21,8 @@ import { placesOf, pointsOf, rayComesNear } from './touch.js';
 import { createHair } from './hair.js';
 import { stopsOf } from './hair_moves.js';
 import { thicknessOf } from './hair_shape.js';
+import { sweatPlaces } from './sweat_places.js';
+import { Drips } from './drips.js';
 
 export const characterCode =
   sceneCode +
@@ -45,14 +47,15 @@ struct Part { colour: vec4f, more: vec4f, paint: vec4f }   // of fabric: colour,
   /* wgsl */ `
 struct In {
   @location(0) at: vec3f, @location(1) normal: vec3f, @location(2) home: vec3f, @location(3) homeNormal: vec3f, @location(4) k: vec4u, @location(5) w: vec4f,
-  @location(6) shape: vec4f, @location(7) marks: vec4f, @location(8) values: vec4f, @location(9) uv: vec3f,
-  @location(10) dent: vec3f,
+  @location(6) shape: vec4f, @location(7) marks: vec4f, @location(8) values: vec4f, @location(9) uv: vec4f,
+  @location(10) dent: vec3f, @location(11) flow: f32,
 }
 struct Out {
   @builtin(position) @invariant clip: vec4f, @location(0) at: vec3f, @location(1) normal: vec3f, @location(2) home: vec3f, @location(3) homeNormal: vec3f,
   @location(4) shape: vec4f, @location(5) marks: vec4f, @location(6) values: vec4f, @location(7) down: vec3f,
   @location(8) x: vec3f, @location(9) y: vec3f, @location(10) z: vec3f,   // the turn of an eye, by columns
-  @location(11) uv: vec3f,   // z: how much of the light of the room comes through the hair
+  @location(11) uv: vec4f,   // z: how much of the light of the room comes through the hair, w: how easily sweat gathers to beads
+  @location(12) flow: f32,   // of water over the skin; below 0: not known
 }
 struct Rows { a: vec4f, b: vec4f, c: vec4f }
 fn follow(k: vec4u, w: vec4f) -> Rows {
@@ -64,7 +67,7 @@ fn carried(m: Rows, p: vec4f) -> vec3f { return vec3f(dot(m.a, p), dot(m.b, p), 
 @vertex fn body(i: In) -> Out {
   let m = follow(i.k, i.w); let p = carried(m, vec4f(i.at + i.dent, 1));
   return Out(scene.view * vec4f(p, 1), p, carried(m, vec4f(i.normal, 0)), i.home, i.homeNormal, i.shape, i.marks, i.values, -m.b.xyz,
-    vec3f(m.a.x, m.b.x, m.c.x), vec3f(m.a.y, m.b.y, m.c.y), vec3f(m.a.z, m.b.z, m.c.z), i.uv);
+    vec3f(m.a.x, m.b.x, m.c.x), vec3f(m.a.y, m.b.y, m.c.y), vec3f(m.a.z, m.b.z, m.c.z), i.uv, i.flow);
 }
 
 fn sunLight(shown: f32) -> Light { return Light(scene.sun.xyz, scene.sunColour.rgb, shown); }
@@ -80,7 +83,7 @@ fn backLight(open: f32) -> Light { return Light(scene.back.xyz, scene.backColour
   s.melanin = look.skin.x; s.oil = look.skin.y; s.pores = look.skin.z; s.learned = look.skin.w; s.time = scene.eye.w;
   s.tint = 2 * textureSample(tintMap, grainSampler, i.uv.xy).rgb * textureSample(picture, grainSampler, i.uv.xy).rgb * part.paint.rgb; s.painted = part.paint.w;
   s.tint *= mix(vec3f(1), look.scalp.rgb, i.shape.w); s.oil *= 1 - i.shape.w;   // i.shape.w: how densely hair grows here
-  s.blood = i.values.x; s.sweat = clamp(i.values.y, 0, 1); s.wet = clamp(i.values.z, 0, 1); s.cold = clamp(i.values.w, 0, 1);
+  s.blood = i.values.x; s.sweat = clamp(i.values.y, 0, 1); s.wet = clamp(i.values.z, 0, 1); s.cold = clamp(i.values.w, 0, 1); s.flow = i.flow; s.gathers = i.uv.w;
   let r = skinReady(s);
   let sun = shadowInSkin(i.at, n, s.thick, i.clip.xy); let open = s.open * s.shade; let soft = skinWarm(s.open) * s.shade;
   let c = skinAround(r) + skinLitBy(r, sunLight(sun.g), sun) + skinLitBy(r, fillLight(open), soft) + skinLitBy(r, backLight(open), soft);
@@ -132,8 +135,9 @@ const attribute = (shaderLocation, format, offset = 0) => ({ shaderLocation, for
 const AT = { arrayStride: 24, attributes: [attribute(0, 'float32x3'), attribute(1, 'float32x3', 12)] },
   HOME = { arrayStride: 24, attributes: [attribute(2, 'float32x3'), attribute(3, 'float32x3', 12)] },
   HANG = { arrayStride: 16, attributes: [attribute(4, 'uint16x4'), attribute(5, 'unorm16x4', 8)] },
-  MORE = [6, 7, 8].map((l) => ({ arrayStride: 16, attributes: [attribute(l, 'float32x4')] })),
-  UV = { arrayStride: 12, attributes: [attribute(9, 'float32x3')] },
+  MORE = [6, 7].map((l) => ({ arrayStride: 16, attributes: [attribute(l, 'float32x4')] })),
+  VALUES = { arrayStride: 20, attributes: [attribute(8, 'float32x4'), attribute(11, 'float32', 16)] },
+  UV = { arrayStride: 16, attributes: [attribute(9, 'float32x4')] },
   DENT = { arrayStride: 12, attributes: [attribute(10, 'float32x3')] };
 
 // The middle between the eyes, and how far they are apart; undefined without two eyes.
@@ -312,6 +316,11 @@ export async function createCharacter(device, options, given) {
     thickness = hair && thicknessOf(hair, 0.00015),
     scalp = [];
   const through = hair ? thickness.around(home, homeNormals, 0.05, 0.4) : new Float32Array(n).fill(1);
+  const begins = (role) => {
+    const k = mesh.joints?.indexOf(mesh.extras?.neural_character?.roles?.[role]) ?? -1;
+    return k >= 0 && mesh.places ? mesh.places.subarray(3 * k, 3 * k + 3) : null;
+  };
+  const gathers = sweatPlaces({ x: home, normals: homeNormals, marks }, { face: faceOf(eyeballs), neck: begins('neck') });
   if (hair) {
     bonesUsed = Math.max(bonesUsed, (hair.bone || 0) + 1);
     for (let i = 0; i < n; i++) if (thickness(home.subarray(3 * i, 3 * i + 3), homeNormals.subarray(3 * i, 3 * i + 3), 0.05) > 1) scalp.push(i);
@@ -360,7 +369,7 @@ export async function createCharacter(device, options, given) {
 
   // ---- memory ----
   const now = interleave(home, homeNormals, still),
-    values = new Float32Array(4 * n),
+    values = Float32Array.from({ length: 5 * n }, (_, k) => (k % 5 < 4 ? 0 : -1)), // blood, sweat, wet, cold, runs; for each point
     look = { ...LOOK };
   const textures = [await pictureTexture(device, options.tint, 0.5), await pictureTexture(device, null, 1)],
     [tint, white] = textures;
@@ -393,7 +402,7 @@ export async function createCharacter(device, options, given) {
     values: filled(device, values, U.VERTEX),
     uv: filled(
       device,
-      Float32Array.from({ length: 3 * n }, (_, k) => (k % 3 < 2 ? uv[2 * ((k / 3) | 0) + (k % 3)] : through[(k / 3) | 0])),
+      Float32Array.from({ length: 4 * n }, (_, k) => [uv[2 * (k >> 2)], uv[2 * (k >> 2) + 1], through[k >> 2], gathers[k >> 2]][k & 3]),
       U.VERTEX,
     ),
     dents: filled(device, new Float32Array(3 * n), U.VERTEX),
@@ -463,7 +472,7 @@ export async function createCharacter(device, options, given) {
     device.createRenderPipelineAsync({
       label: deep ? 'depth' : entryPoint,
       layout: device.createPipelineLayout({ bindGroupLayouts: groups }),
-      vertex: { module: code, entryPoint: vertex, buffers: vertex === 'body' ? [AT, HOME, HANG, ...MORE, UV, DENT] : [AT, HANG, MORE[0]] },
+      vertex: { module: code, entryPoint: vertex, buffers: vertex === 'body' ? [AT, HOME, HANG, ...MORE, VALUES, UV, DENT] : [AT, HANG, MORE[0]] },
       fragment: {
         module: code,
         entryPoint,
@@ -486,7 +495,8 @@ export async function createCharacter(device, options, given) {
       depthStencil: { format: DEPTH, depthWriteEnabled: true, depthCompare: 'less', depthBias: 2, depthBiasSlopeScale: 2 },
     }),
   ]);
-  const pipes = { skin: skinPipe, eyes: eyePipe, fabric: clothPipe };
+  const pipes = { skin: skinPipe, eyes: eyePipe, fabric: clothPipe },
+    drips = new Drips(device, options, stage);
   let strands = null;
   if (hair) {
     const stops =
@@ -584,13 +594,17 @@ export async function createCharacter(device, options, given) {
       device.queue.writeBuffer(buffers.faces, 0, seen);
     },
     // blood -1 to 1, sweat, wet, cold 0 to 1: a number, or one for every point. What is not named stays. hairWet: 0 to 1; without it hair is as wet as the scalp.
+    // runs: how much water runs over the skin there, 0 to 1: drops run by it alone, and what only clings stays in place as beads. null, or never named:
+    // drops run wherever there is much sweat or water. drips: [{ at: a point, much: grams a second }], where drops fall off.
     // wind: metres per second, [x, y, z], for the hair
     values(given) {
-      ['blood', 'sweat', 'wet', 'cold'].forEach((name, k) => {
-        const v = given[name];
+      ['blood', 'sweat', 'wet', 'cold', 'runs'].forEach((name, k) => {
+        const v = given[name] === null ? -1 : given[name];
         if (v === undefined) return;
-        for (let i = 0; i < n; i++) values[4 * i + k] = typeof v === 'number' ? v : v[i];
+        for (let i = 0; i < n; i++) values[5 * i + k] = typeof v === 'number' ? v : v[i];
       });
+      if (given.drips) drips.give(given.drips);
+      if (given.floor !== undefined) drips.floor = given.floor;
       device.queue.writeBuffer(buffers.values, 0, values);
       const wet =
         given.hairWet ?? (typeof given.wet === 'object' ? scalp.reduce((sum, i) => sum + given.wet[i], 0) / (scalp.length || 1) : given.wet);
@@ -638,6 +652,9 @@ export async function createCharacter(device, options, given) {
         skinNow = null;
       }
       strands?.ready(encoder, frame, (2 * size) / 2048);
+      drips.step(Math.min(frame.dt || 0, 0.1), (i) =>
+        pointsOf((offBy ? moved : home).subarray(3 * i, 3 * i + 3), hang.subarray(8 * i, 8 * i + 8), skeleton),
+      );
       stage.prepare(encoder, frame, middle, size, character.cast);
     },
     // draws its shape into a shadow map, its own or that of another part. matrix: from the room to that map, 16 numbers, or { matrix } as NeuralHome gives it
@@ -680,9 +697,11 @@ export async function createCharacter(device, options, given) {
           pass.setIndexBuffer(p.memory[3], 'uint32');
           pass.drawIndexed(p.count);
         }
+      drips.draw(pass);
     },
     destroy() {
       strands?.destroy();
+      drips.destroy();
       stage.destroy();
       grain.destroy();
       for (const t of textures) if (t.own) t.texture.destroy();

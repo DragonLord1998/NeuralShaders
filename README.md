@@ -11,7 +11,8 @@ Plain WGSL and ES modules: no build step, no dependencies. Use the pieces of sha
 - [x] Eyelids that blink, close and go along with the eyes, also for faces that have none that move
 - [x] Hair that moves on the graphics card: it swings, lies on head, neck and shoulders, blows in the wind, hangs in strands when wet, and comes to rest
 - [x] The colour picture of a character, which still flushes, pales and changes its tone as skin does
-- [x] Sweat from a sheen to beads and running drops, wet skin and wet hair
+- [x] Sweat from a faint shine to beads on brow, nose, upper lip, neck and chest, wet skin and wet hair
+- [x] Water that runs down where it runs, stays in beads where it only clings, and drips off fingertips, elbows and chin
 - [x] Goosebumps, and skin that turns pale where it is pressed
 - [x] A small network that learned how light spreads in skin from a slow, exact calculation
 - [x] Fabric, dry and wet
@@ -37,6 +38,7 @@ const mesh = await loadCharacter('alex.glb', { shape: 'shapes/alex.shape' }); //
 const character = await createCharacter(device, { format, depth: 'depth24plus', samples: 4 }, mesh);
 character.look({ tone: 0.6, oil: 0.4, iris: '#5b7f8c', hair: '#8a3f1f' }); // tone and hair: null, and they are as the character came
 character.values({ blood: 0.3, sweat: 0.7 });   // each a number, or one for every point
+character.values({ wet: 1, runs, drips });       // where water runs, and where it falls off, as NeuralBody gives them
 character.values({ wind: [2, 0, 0] });           // metres per second, for the hair
 character.values({ boxes, floor: 0 });           // sofa, bed and floor, for the hair to lie on
 character.pose(matrices);                        // 12 numbers for each bone: rows of 3 x 4
@@ -156,8 +158,10 @@ let colour = skinAround(ready) + skinLit(ready, Light(toLamp, lampColour, shown)
 | `melanin` (`tone`) | 0 to 1 | 1 to 32 % of the upper skin is melanin |
 | `blood` | -1 to 1 | pale, at rest, flushed: 0.24, 1.2 and 6 % of the skin is blood. Pressed skin: towards -1 |
 | `oil` | 0 to 1 | dry and matt to oily |
-| `sweat` | 0 to 1 | a sheen up to 0.3, then beads, from 0.6 drops that run |
+| `sweat` | 0 to 1 | a faint shine up to 0.3, then fine beads on brow, nose, upper lip, neck and chest, from 0.6 everywhere, and drops that run if `runs` is not given |
 | `wet` | 0 to 1 | a film of water that darkens the skin and hides its fine lines; drops from 0.5 |
+| `runs` | 0 to 1, or `null` | how much water runs over the skin at this moment. Drops run by it alone, and what only clings stays in place as small beads. `null`, or never given: drops run wherever there is much sweat or water |
+| `drips` | `[{ at, much }]` | the number of a point where drops fall off, and grams a second; the 24 wettest places count. They fall to `floor` |
 | `cold` | 0 to 1 | goosebumps, and less blood |
 | `curve`, `thick`, `open` | per metre, metres, 0 to 1 | how round the skin is, how much flesh lies behind it, how much of the room it sees |
 
@@ -205,6 +209,7 @@ This opens a real Chrome without a window; to use one that is installed already:
 - every piece of shader code compiles on its own; the network and the colour of skin give on the graphics card what they give in Python
 - never more light comes out than went in: skin sends back at most 74 % of a lamp's light, whether dry, oily, sweaty or wet
 - wet skin is darker, fuller in colour and shinier, flushed skin redder, pale skin lighter; beads, running drops and goosebumps are there; an ear glows red against the light
+- water runs only at the points where it is said to run, stands still in beads where it clings, and falls in drops from the places that are named; a little sweat is a faint shine, and beads come on the brow before the cheeks
 - values for single points, bones, offsets and a colour map do what they should; skin and cloth, drawn into one open pass, throw shadows on each other
 - lids cover the eyes of Alex, Sam and a face of numbers when they are closed, leave an open face as it was, and go along when the eyes look up or down; blinks and sleep take the time they should; a ray meets the closed lid in front of the eye; bones may come in another order
 - a character file is read with its picture, marks and hair, and with its shape file, but not with that of another; the shape files in this repo belong to the characters as they are now
@@ -230,7 +235,7 @@ A character is drawn in two rounds: first only its depth, then its colour, so th
 
 - Measured and looked at on one graphics card only (Intel UHD 620, Chrome 161 on Linux). Colours follow measured coefficients, but were not compared with photographs of skin.
 - Sweat and water take twice the time of dry skin. A phone will want fewer lights or `learned: false`.
-- Drops run along gravity on the body as it stands, but do not flow together, drip off, or soak into cloth.
+- Drops run along gravity on the body as it stands, but do not flow together or soak into cloth. Those that fall vanish at the floor, and fall through whatever is in their way.
 - Water that darkens the skin (0.2 in `underWater`) and the matt part of hair were set by eye, not measured.
 - Nails must be marked in the mesh; there is no finder for them, so Sam has none.
 - `offset(points)` works out the normals on the processor. For soft bodies that move all the time do that in a worker, with `normalMaker(mesh)(points of the mesh + offset)`, and give them along: `offset(points, normals)`.
