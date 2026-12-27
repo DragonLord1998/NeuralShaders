@@ -12,7 +12,7 @@ import { DEPTH, Stage, colourOf, filled, sceneCode, shader } from './stage.js';
 import { fabric } from './fabric.wgsl.js';
 import { normalMaker } from './mesh.js';
 
-// roughness, fuzz, metres between threads
+// roughness, fuzz, metres between threads, and for smooth long threads how silky they shine
 const FABRICS = {
   cotton: [0.72, 0.4, 0.0007],
   linen: [0.7, 0.25, 0.0012],
@@ -25,8 +25,8 @@ const FABRICS = {
   fleece: [0.9, 1.0, 0.0015],
   wool: [0.85, 1.0, 0.002],
   felt: [0.95, 1.0, 0],
-  silk: [0.36, 0.05, 0.0003],
-  satin: [0.32, 0.05, 0.0003],
+  silk: [0.42, 0.05, 0.0003, 0.8],
+  satin: [0.36, 0.05, 0.0003, 1],
   velvet: [0.8, 1.0, 0],
   leather: [0.42, 0.0, 0.004],
   nylon: [0.45, 0.05, 0.0004],
@@ -37,7 +37,7 @@ export const fabricCode =
   sceneCode +
   fabric +
   /* wgsl */ `
-struct Cloth { colour: vec4f, more: vec4f }
+struct Cloth { colour: vec4f, more: vec4f }   // linear colour, roughness; fuzz, metres between threads, how silky
 @group(1) @binding(0) var<uniform> cloth: Cloth;
 struct Out { @builtin(position) clip: vec4f, @location(0) at: vec3f, @location(1) normal: vec3f, @location(2) home: vec3f, @location(3) homeNormal: vec3f, @location(4) wet: f32 }
 @vertex fn body(@location(0) at: vec3f, @location(1) normal: vec3f, @location(2) home: vec3f, @location(3) homeNormal: vec3f, @location(4) wet: f32) -> Out {
@@ -45,8 +45,8 @@ struct Out { @builtin(position) clip: vec4f, @location(0) at: vec3f, @location(1
 }
 fn lamp(l: vec4f, colour: vec4f, shown: f32) -> Light { return Light(l.xyz, colour.rgb, shown); }
 @fragment fn clothShown(i: Out) -> @location(0) vec4f {
-  let r = fabricReady(FabricSurface(normalize(i.normal), normalize(scene.eye.xyz - i.at), i.home, normalize(i.homeNormal), dpdx(i.at), dpdy(i.at), dpdx(i.home), dpdy(i.home),
-    cloth.colour.rgb, cloth.colour.w, cloth.more.x, cloth.more.y, clamp(i.wet, 0, 1), 1));
+  let r = silky(fabricReady(FabricSurface(normalize(i.normal), normalize(scene.eye.xyz - i.at), i.home, normalize(i.homeNormal), dpdx(i.at), dpdy(i.at), dpdx(i.home), dpdy(i.home),
+    cloth.colour.rgb, cloth.colour.w, cloth.more.x, cloth.more.y, clamp(i.wet, 0, 1), 1)), cloth.more.z);
   let shown = shadowAt(i.at + r.s.normal * 0.004, i.clip.xy, 0.0024);
   return vec4f(finish(fabricAround(r) + fabricLit(r, lamp(scene.sun, scene.sunColour, shown)) + fabricLit(r, lamp(scene.fill, scene.fillColour, 1)) + fabricLit(r, lamp(scene.back, scene.backColour, 1))), 1);
 }
@@ -93,12 +93,12 @@ export async function createFabric(device, options, mesh) {
   const layout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: {} }] });
   const parts = (mesh.parts?.length ? mesh.parts : [['cotton', [0.3, 0.32, 0.35], 0, faces.length / 3]]).map(([kind, colour, from, to]) => {
     const uniform = device.createBuffer({ size: 32, usage: U.UNIFORM | U.COPY_DST }),
-      [rough, fuzz, thread] = FABRICS[String(kind).toLowerCase()] || FABRICS.cotton;
+      [rough, fuzz, thread, silk = 0] = FABRICS[String(kind).toLowerCase()] || FABRICS.cotton;
     return {
       uniform,
       from: 3 * from,
       count: 3 * (to - from),
-      cloth: { colour: colour || [0.3, 0.32, 0.35], rough, fuzz, thread },
+      cloth: { colour: colour || [0.3, 0.32, 0.35], rough, fuzz, thread, silk },
       group: device.createBindGroup({ layout, entries: [{ binding: 0, resource: { buffer: uniform } }] }),
     };
   });
@@ -150,11 +150,11 @@ export async function createFabric(device, options, mesh) {
     values({ wet = 0 }) {
       device.queue.writeBuffer(buffers.wet, 0, typeof wet === 'number' ? new Float32Array(n).fill(wet) : Float32Array.from(wet));
     },
-    // part: its number; given: { colour, rough, fuzz, thread }
+    // part: its number; given: { colour, rough, fuzz, thread, silk }
     look(part, given = {}) {
       const p = parts[part],
         c = Object.assign(p.cloth, given);
-      device.queue.writeBuffer(p.uniform, 0, new Float32Array([...colourOf(c.colour), c.rough, c.fuzz, Math.max(c.thread, 1e-5), 0, 0]));
+      device.queue.writeBuffer(p.uniform, 0, new Float32Array([...colourOf(c.colour), c.rough, c.fuzz, Math.max(c.thread, 1e-5), c.silk, 0]));
     },
     prepare(encoder, frame) {
       stage.prepare(encoder, frame, middle, size, cloth.cast);

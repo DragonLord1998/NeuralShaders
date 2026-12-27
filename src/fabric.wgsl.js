@@ -6,7 +6,10 @@ struct FabricSurface {
   thread: f32,                            // metres between threads
   wet: f32, open: f32,
 }
-struct FabricReady { s: FabricSurface, n: vec3f, base: vec3f, rough: f32, f0: f32 }
+struct FabricReady {
+  s: FabricSurface, n: vec3f, base: vec3f, rough: f32, f0: f32,
+  silk: f32, along: vec3f, across: vec3f, tint: vec3f,   // set by silky(); silk: 0 for everything else
+}
 fn fabricReady(given: FabricSurface) -> FabricReady {
   var r: FabricReady; var s = given; if (dot(s.normal, s.toEye) < 0) { s.normal = -s.normal; s.restNormal = -s.restNormal; }
   // A plain weave, laid on from the side that the cloth faces.
@@ -22,13 +25,45 @@ fn fabricReady(given: FabricSurface) -> FabricReady {
   r.base = colour * gap * (1 - back) / (1 - back * colour);
   r.rough = mix(s.rough, 0.30, s.wet); r.f0 = mix(0.035, 0.02, s.wet); r.s = s; return r;
 }
+// Silk and satin: long smooth threads that lie side by side. A thread throws light on in a wide fan across itself and hardly spreads it along itself, and
+// what went through the thread comes back in its colour. So the shine is broad and soft, runs across the threads and moves with the folds.
+// Call it after fabricReady; much: 0 not at all .. 1 satin.
+fn silky(given: FabricReady, much: f32) -> FabricReady {
+  var r = given; let s = r.s; r.silk = much * (1 - s.wet); if (r.silk <= 0) { return r; }
+  // The threads run up the garment as it was cut: that direction, laid into the cloth and carried to where the cloth is now.
+  let xx = dot(s.restX, s.restX); let xy = dot(s.restX, s.restY); let yy = dot(s.restY, s.restY);
+  let t = s.atX * (s.restX.y * yy - s.restY.y * xy) + s.atY * (s.restY.y * xx - s.restX.y * xy); let flat = t - r.n * dot(t, r.n);
+  let threads = flat / max(length(flat), 1e-30);
+  // It jumps a little from triangle to triangle. On somebody upright the threads run up the room as well, and that direction is smooth: it is taken where both agree.
+  let up = vec3f(0, 1, 0) - r.n * r.n.y; let same = dot(threads, up);
+  let along = mix(threads * select(-1.0, 1.0, same > 0), up / max(length(up), 1e-3), smoothstep(0.3, 0.6, abs(same)));
+  if (dot(along, along) < 0.1) { r.silk = 0; return r; }   // cloth that was cut lying down has no such direction
+  r.along = normalize(along); r.across = cross(r.n, r.along);
+  r.tint = mix(vec3f(1), r.base / max(max(r.base.r, max(r.base.g, r.base.b)), 0.02), 0.95 * r.silk);
+  r.base *= 1 - 0.3 * r.silk;   // less is matt, more is shine
+  r.f0 += 0.16 * r.silk; return r;
+}
+// ggx() with one roughness along the threads and another across them
+fn threadShine(r: FabricReady, v: vec3f, l: vec3f) -> f32 {
+  let h = normalize(v + l); let nl = clamp(dot(r.n, l), 0, 1); let nv = clamp(dot(r.n, v), 0.02, 1); let nh = clamp(dot(r.n, h), 0, 1); let vh = clamp(dot(v, h), 0, 1);
+  let wide = mix(r.rough, 0.68, r.silk); let a = r.rough * r.rough; let b = wide * wide;
+  let ta = dot(h, r.along) / a; let tb = dot(h, r.across) / b; let d = ta * ta + tb * tb + nh * nh;
+  let see = 0.5 / max(nl * length(vec3f(a * dot(v, r.along), b * dot(v, r.across), nv)) + nv * length(vec3f(a * dot(l, r.along), b * dot(l, r.across), nl)), 1e-4);
+  return see / (a * b * d * d) * (r.f0 + (1 - r.f0) * pow(1 - vh, 5)) * nl;
+}
 fn fabricLit(r: FabricReady, l: Light) -> vec3f {
   let s = r.s; let nl = clamp(dot(r.n, l.to), 0, 1); let nv = clamp(dot(r.n, s.toEye), 0, 1); let out = (1 - mirrored(nv, r.rough, r.f0)) * (1 - mirrored(nl, r.rough, r.f0));
   let much = 0.5 * s.fuzz * (1 - s.wet); let fuzz = (1 + much * pow(1 - nv, 3)) / (1 + 0.1 * much);   // more at the edge, and less elsewhere: 0.1 is its mean
+  if (r.silk > 0) { return l.colour * l.shown * (r.base * nl * out * fuzz + r.tint * threadShine(r, s.toEye, l.to) * 0.8); }
   return l.colour * l.shown * (r.base * nl * out * fuzz + ggx(r.n, s.toEye, l.to, r.rough * r.rough, r.f0) * 0.8);
 }
 fn fabricAround(r: FabricReady) -> vec3f {
   let s = r.s; let nv = clamp(dot(r.n, s.toEye), 0, 1); let glance = 0.8 * mirrored(nv, r.rough, r.f0);
+  if (r.silk > 0) {
+    // the room, smeared across the threads: it is looked up from a normal that leans the way they spread it
+    let side = cross(r.along, s.toEye); let lean = normalize(cross(side, r.along) + 1e-5 * r.n); let n = normalize(mix(r.n, lean, 0.6 * r.silk));
+    return (r.base * aroundSoft(r.n) * (1 - glance) + glance * r.tint * aroundMirror(reflect(-s.toEye, n), mix(r.rough, 0.55, r.silk))) * s.open;
+  }
   return (r.base * aroundSoft(r.n) * (1 - glance) + glance * aroundMirror(reflect(-s.toEye, r.n), r.rough)) * s.open;
 }
 `;

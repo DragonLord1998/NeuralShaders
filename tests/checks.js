@@ -341,6 +341,36 @@ export async function run(print) {
     `white cloth: ${f(100 * largest(0, clothEnergy), 0)} % of a lamp, ${f(100 * largest(1, clothEnergy), 0)} % of light from everywhere`,
   );
 
+  {
+    // white silk and satin; g.y: how silky, g.z: 0 the light comes across the threads, 1 along them
+    const silkLook = (much, turned) => `silky(fabricReady(FabricSurface(vec3f(0, 0, 1), v, vec3f(0.0001, 0.0001, 0), vec3f(0, 0, 1),
+        select(vec3f(1, 0, 0), vec3f(0, 1, 0), ${turned} > 0), select(vec3f(0, 1, 0), vec3f(1, 0, 0), ${turned} > 0), vec3f(1, 0, 0), vec3f(0, 1, 0), vec3f(COLOUR), 0.4, 0.05, 0.0003, 0, 1)), ${much})`;
+    const cases = [0.08, 0.3, 0.7, 1].flatMap((angle) => [0.75, 1].flatMap((much) => [0, 1].map((turned) => [angle, much, turned, 0])));
+    const sent = await compute(
+      `${COMPUTE}${alone.fabric}${summed(`let r = ${silkLook('g.y', 'g.z').replace('COLOUR', '1')}; let lit = fabricLit(r, l).r; let soft = fabricAround(r).r;`)}`,
+      Float32Array.from(cases.flat()),
+      4 * cases.length,
+    );
+    check(
+      largest(0, sent) <= 1 && largest(1, sent) <= 1,
+      `white silk: ${f(100 * largest(0, sent), 0)} % of a lamp, ${f(100 * largest(1, sent), 0)} % of light from everywhere`,
+    );
+    // black silk, seen from above, and a lamp that goes 30 degrees aside: across the threads and along them
+    const fan = await compute(
+      `${COMPUTE}${alone.fabric}@compute @workgroup_size(1) fn go() { let v = vec3f(0, 0, 1); for (var i = 0; i < 6; i++) {
+        let r = ${silkLook('f32(i / 3)', '0').replace('COLOUR', '0')};
+        let l = select(vec3f(0, 0, 1), select(vec3f(0.5, 0, 0.8660254), vec3f(0, 0.5, 0.8660254), i % 3 == 2), i % 3 > 0);
+        made[i] = vec4f(fabricLit(r, Light(l, vec3f(1), 1)), given[0].x); } }`,
+      new Float32Array(4),
+      24,
+    );
+    const [plainTop, plainAcross, plainAlong, top, across, along] = Array.from({ length: 6 }, (_, i) => fan[4 * i]);
+    check(
+      Math.abs(plainAcross / plainAlong - 1) < 1e-3 && across > 2 * along && across / top > 2 * (plainAcross / plainTop),
+      `satin shines in a fan across its threads: 30 degrees aside ${f((100 * across) / top, 0)} % are left, ${f((100 * along) / top, 0)} % along them, and ${f((100 * plainAcross) / plainTop, 0)} % on other smooth cloth`,
+    );
+  }
+
   // 4. pictures of a ball of skin, 6 cm wide
   const mesh = ball(0.03),
     body = await kit.createCharacter(device, OPTIONS, mesh);

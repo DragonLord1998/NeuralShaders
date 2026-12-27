@@ -60,6 +60,8 @@ const fabric = await createFabric(device, { format, depth: 'depth24plus', sample
 fabric.around(middleOfTheBody, 1.1);             // metres; a ball that the clothes lie in, for their shadow
 ```
 
+Each part looks like what its fabric is called: `cotton`, `denim`, `wool`, `leather`, `silk`, `satin` and others, listed at the top of `src/fabric.js`. The long smooth threads of silk and satin throw light in a broad fan across themselves and in their own colour, so the shine is soft and changes with the folds. `fabric.look(part, { colour, rough, fuzz, thread, silk })` changes a part; `silk` goes from 0, no such shine, to 1, satin.
+
 It and `createHair` offer the same `prepare`, `draw` and `destroy`. `frame = { time, dt, view, eye, width, height, light, casters }` is described in [how the parts fit together](https://github.com/DragonLord1998/NeuralStudio/blob/main/docs/how-the-parts-fit.md). Additions to it:
 
 - `light.to` is a direction towards the lamp. A `colour` of 1 makes a white, matt surface that faces the lamp look 1. `light.fill` and `light.back`, each `{ to, colour }`, replace the two weak lamps that otherwise go along with the camera.
