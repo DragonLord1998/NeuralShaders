@@ -31,8 +31,9 @@ fn hairSeen(i: Out) -> vec4f {
   let away = i.at - hairInfo.middle; let out = normalize(normalize(away - t * dot(away, t)) + 0.5 * across * i.side);
   // From afar one strand stands for several, which differ.
   let chance = select(i.chance, fract(i.chance + 0.37 * floor(1.5 * i.side + 1.5)), hairInfo.soft > 0);
-  let s = HairSurface(v, t, out, look.rgb, look.w, hairInfo.wet, i.open, chance);
-  let shown = shadowAt(i.at + scene.sun.xyz * 0.005, i.clip.xy, 0.003);
+  // Their highlights point in many ways: together they are a wide, weak one, not a dot on each.
+  let s = HairSurface(v, t, out, look.rgb, mix(look.w, max(look.w, 0.62), hairInfo.soft), hairInfo.wet, i.open, mix(chance, 0.5, 0.5 * hairInfo.soft));
+  let shown = shadowAt(i.at + scene.sun.xyz * (0.005 + 0.005 * hairInfo.soft), i.clip.xy, 0.003 + 0.009 * hairInfo.soft);
   let c = hairAround(s) + hairLit(s, Light(scene.sun.xyz, scene.sunColour.rgb, shown)) + hairLit(s, Light(scene.fill.xyz, scene.fillColour.rgb, i.open)) + hairLit(s, Light(scene.back.xyz, scene.backColour.rgb, i.open));
   return vec4f(finish(c), 1);
 }

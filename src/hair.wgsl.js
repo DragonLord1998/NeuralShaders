@@ -25,7 +25,8 @@ fn hairLit(s: HairSurface, l: Light) -> vec3f {
   let cosD = cos(0.5 * abs(asin(sinV) - asin(sinL)));
   let lp = l.to - sinL * t; let vp = v - sinV * t; let cosP = dot(lp, vp) / sqrt(max(dot(lp, lp) * dot(vp, vp), 1e-5)); let halfP = sqrt(clamp(0.5 + 0.5 * cosP, 0, 1));
   let lean = 0.035 + 0.05 * (s.chance - 0.5);           // the scales of a hair tilt the bands
-  let wide = mix(s.rough, 0.16, 0.8 * s.wet) * mix(0.8, 1.2, s.chance); let b = wide * wide; let sum = sinL + sinV;
+  // Water smooths a strand, but not a whole bundle of them (rough above 0.5).
+  let wide = mix(s.rough, 0.16, 0.8 * s.wet * (1 - 0.5 * smoothstep(0.5, 0.6, s.rough))) * mix(0.8, 1.2, s.chance); let b = wide * wide; let sum = sinL + sinV;
   let absorbs = s.absorbs * 0.25;
   let f = 0.047 + 0.953 * pow(1 - clamp(cosD * halfP, 0, 1), 5);
   // Off the surface.
