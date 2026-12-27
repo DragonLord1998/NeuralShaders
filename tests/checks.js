@@ -888,6 +888,9 @@ export async function run(print) {
     `loose shade takes ${f(100 * (1 - netted.light / bareSkin.light), 0)} % of the light and changes the colour of skin by ${f(100 * (netted.redness / bareSkin.redness - 1), 1)} %`,
   );
   net.destroy();
+  let told = null;
+  await picture([body], frameOf({ high: 0.12, casters: [(pass, given) => (told = given)] }));
+  check(told.matrix.length === 16 && told.length === 16, 'who throws a shadow is told { matrix }, and for a while still the 16 numbers themselves');
   const wrapped = casters.map((cast) => (pass, matrix) => cast(pass, { matrix: Array.from(matrix) })),
     same = await see2([body, cloth], wrapped);
   check(changed(same, await see2([body, cloth], casters)) === 0, 'the matrix of a shadow map may also come as { matrix }, as NeuralHome gives it');

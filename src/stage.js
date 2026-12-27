@@ -104,7 +104,9 @@ export class Stage {
       colorAttachments: [],
       depthStencilAttachment: { view: this.mapView, depthLoadOp: 'clear', depthStoreOp: 'store', depthClearValue: 1 },
     });
+    // Whoever draws into it gets { matrix }. For a while it is also the 16 numbers themselves, as it was once: (pass, matrix)
     const matrix = u.slice(16, 32);
+    matrix.matrix = matrix;
     own(pass, matrix);
     for (const cast of frame.casters || []) if (cast !== own) cast(pass, matrix);
     pass.end();

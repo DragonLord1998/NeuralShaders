@@ -61,7 +61,7 @@ fabric.around(middleOfTheBody, 1.1);             // metres; a ball that the clot
 It and `createHair` offer the same `prepare`, `draw` and `destroy`. `frame = { time, dt, view, eye, width, height, light, casters }` is described in [how the parts fit together](https://github.com/DragonLord1998/NeuralStudio/blob/main/docs/how-the-parts-fit.md). Additions to it:
 
 - `light.to` is a direction towards the lamp. A `colour` of 1 makes a white, matt surface that faces the lamp look 1. `light.fill` and `light.back`, each `{ to, colour }`, replace the two weak lamps that otherwise go along with the camera.
-- `casters` are called as `(pass, matrix)`; `matrix` leads from the room to the shadow map (`depth32float`, one sample). Every part has such a function, `part.cast`, to be put into the list for the others. It takes `{ matrix }` as well, so it fits into the list of NeuralHome.
+- `casters` are called as `(pass, { matrix })`; `matrix`, 16 numbers, leads from the room to the shadow map (`depth32float`, one sample). Every part has such a function, `part.cast`, to be put into the list for the others. It fits into the list of NeuralHome as it is. (What is handed over is still the 16 numbers themselves as well, for casters written as `(pass, matrix)`; that will go.)
 - If `format` is a float format, colours stay linear and are left to you to make ready for the screen. Else they are finished.
 - How round, thick and open the skin is at each point is worked out at the start, which takes 1 to 2 s for Alex on a slow laptop. A shape file has it ready, see [below](#a-quicker-start).
 - `pose` wants the bones in the order of the file. If they come in another one, `character.order(names)` says once in which.
