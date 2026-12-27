@@ -22,7 +22,7 @@ export const hairCode =
   ribbons +
   hair +
   /* wgsl */ `
-struct Out { @builtin(position) clip: vec4f, @location(0) at: vec3f, @location(1) along: vec3f, @location(2) side: f32, @location(3) open: f32, @location(4) @interpolate(flat) chance: f32 }
+struct Out { @builtin(position) @invariant clip: vec4f, @location(0) at: vec3f, @location(1) along: vec3f, @location(2) side: f32, @location(3) open: f32, @location(4) @interpolate(flat) chance: f32 }
 @vertex fn strand(@builtin(vertex_index) v: u32, @builtin(instance_index) s: u32) -> Out {
   let t = thread(v, s, scene.eye.xyz, 0); return Out(scene.view * vec4f(t.at, 1), t.at, t.along, t.side, t.open, t.chance);
 }
@@ -38,11 +38,12 @@ fn hairSeen(i: Out) -> vec4f {
   return vec4f(finish(c), 1);
 }
 @fragment fn hairShown(i: Out) -> @location(0) vec4f { return hairSeen(i); }
+// The depth is settled first, and the colour comes after it, only where a strand is seen.
+@fragment fn hairLies() {}
 // Its edges fade out: fewer and fewer of the samples of a pixel, others for each strand, so that strands which lie together close the gaps.
-struct Soft { @location(0) colour: vec4f, @builtin(sample_mask) mask: u32 }
-@fragment fn hairFades(i: Out) -> Soft {
+@fragment fn hairFades(i: Out) -> @builtin(sample_mask) u32 {
   let share = 1 - hairInfo.soft * smoothstep(0.35, 1.0, abs(i.side)); let some = 15u >> (4u - min(u32(share * 4 + fract(i.chance * 7)), 4u)); let turn = u32(i.chance * 4) & 3u;
-  return Soft(hairSeen(i), ((some << turn) | (some >> (4u - turn))) & 15u);
+  return ((some << turn) | (some >> (4u - turn))) & 15u;
 }
 `;
 const castCode =
@@ -105,18 +106,21 @@ export async function createHair(device, options, given) {
     castGroup = bind(buffers.castInfo, buffers.towards);
   const [code, castModule] = await Promise.all([shader(device, hairCode, 'hair'), shader(device, castCode, 'shadow of the hair')]);
   const primitive = { topology: 'triangle-strip' };
-  const drawing = (entryPoint) =>
+  // Most strands lie behind others, and their light is dear: so first the depth of all, then the colour where that depth is met again.
+  const drawing = (entryPoint, first) =>
     device.createRenderPipelineAsync({
+      label: first ? 'depth' : entryPoint,
       layout: device.createPipelineLayout({ bindGroupLayouts: [stage.layout, layout] }),
       vertex: { module: code, entryPoint: 'strand' },
-      fragment: { module: code, entryPoint, targets: [{ format }] },
+      fragment: { module: code, entryPoint, targets: [{ format, writeMask: first ? 0 : GPUColorWrite.ALL }] },
       primitive,
       multisample: { count: samples },
-      depthStencil: { format: depth, depthWriteEnabled: true, depthCompare: 'less' },
+      depthStencil: { format: depth, depthWriteEnabled: first, depthCompare: first ? 'less' : 'equal' },
     });
-  const [pipe, softPipe, castPipe] = await Promise.all([
-    drawing('hairShown'),
-    samples === 4 ? drawing('hairFades') : null,
+  const [pipe, deepPipe, softPipe, castPipe] = await Promise.all([
+    drawing('hairShown', false),
+    drawing('hairLies', true),
+    samples === 4 ? drawing('hairFades', true) : null,
     device.createRenderPipelineAsync({
       layout: device.createPipelineLayout({ bindGroupLayouts: [stage.castLayout, layout] }),
       vertex: { module: castModule, entryPoint: 'shadowed' },
@@ -206,11 +210,22 @@ export async function createHair(device, options, given) {
       pass.setBindGroup(1, castGroup);
       pass.draw(2 * points, drawn[1]);
     },
-    draw(pass) {
-      pass.setPipeline(soft > 0 ? softPipe : pipe);
+    // draw() in two rounds, for who draws other things too: first the depth of all of them, then their colour.
+    deepen(pass) {
+      pass.setPipeline(soft > 0 ? softPipe : deepPipe);
       pass.setBindGroup(0, stage.group);
       pass.setBindGroup(1, group);
       pass.draw(2 * ((points - 1) * strands.parts + 1), drawn[0]);
+    },
+    colour(pass) {
+      pass.setPipeline(pipe);
+      pass.setBindGroup(0, stage.group);
+      pass.setBindGroup(1, group);
+      pass.draw(2 * ((points - 1) * strands.parts + 1), drawn[0]);
+    },
+    draw(pass) {
+      strands.deepen(pass);
+      strands.colour(pass);
     },
     destroy() {
       if (!options.stage) stage.destroy();

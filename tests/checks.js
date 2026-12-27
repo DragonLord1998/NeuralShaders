@@ -58,7 +58,7 @@ function frameOf({ far = 1, high = 0.1, light = {}, time = 1, casters, size = SI
   const view = new Float32Array([1 / t, 0, 0, 0, 0, 1 / t, 0, 0, 0, 0, a, -1, 0, 0, a * -far + (near * end) / (near - end), far]);
   return { view, eye: [0, 0, far], time, dt: 0.016, width: size, height: size, light: { ...LIGHT, ...light }, casters };
 }
-async function picture(parts, frame, { format = 'rgba16float', depthFormat = 'depth24plus', size = SIZE } = {}) {
+async function picture(parts, frame, { format = 'rgba16float', depthFormat = 'depth24plus', size = SIZE, count } = {}) {
   const T = GPUTextureUsage,
     texture = (f, sampleCount, usage) => device.createTexture({ size: [size, size], format: f, sampleCount, usage });
   const many = texture(format, 4, T.RENDER_ATTACHMENT),
@@ -69,8 +69,9 @@ async function picture(parts, frame, { format = 'rgba16float', depthFormat = 'de
   const pass = e.beginRenderPass({
     colorAttachments: [{ view: many.createView(), resolveTarget: one.createView(), loadOp: 'clear', storeOp: 'discard', clearValue: [0, 0, 0, 0] }],
     depthStencilAttachment: { view: depth.createView(), depthLoadOp: 'clear', depthStoreOp: 'discard', depthClearValue: 1 },
+    occlusionQuerySet: count?.queries,
   });
-  for (const p of parts) p.draw(pass, frame);
+  for (const p of parts) p.draw(count ? count.of(pass) : pass, frame);
   pass.end();
   const wide = Math.ceil((size * 8) / 256) * 256,
     read = device.createBuffer({ size: wide * size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
@@ -82,6 +83,43 @@ async function picture(parts, frame, { format = 'rgba16float', depthFormat = 'de
   for (let y = 0; y < size; y++) for (let x = 0; x < 4 * size; x++) out[4 * size * y + x] = half(raw[(wide / 2) * y + x]);
   [many, depth, one, read].forEach((r) => r.destroy());
   return out;
+}
+// Counts what every draw wins, in samples, four to a pixel: apart for those that only settle the depth and those that work out colour.
+class Counted {
+  queries = device.createQuerySet({ type: 'occlusion', count: 32 });
+  kinds = [];
+  of(pass) {
+    let kind;
+    const draws =
+      (name) =>
+      (...given) => {
+        pass.beginOcclusionQuery(this.kinds.length);
+        this.kinds.push(kind);
+        pass[name](...given);
+        pass.endOcclusionQuery();
+      };
+    const own = {
+      setPipeline: (p) => ((kind = p.label === 'depth' ? 'depth' : 'colour'), pass.setPipeline(p)),
+      draw: draws('draw'),
+      drawIndexed: draws('drawIndexed'),
+    };
+    return new Proxy(pass, { get: (_, name) => own[name] || (typeof pass[name] === 'function' ? pass[name].bind(pass) : pass[name]) });
+  }
+  async won() {
+    const U = GPUBufferUsage,
+      buffer = device.createBuffer({ size: 256, usage: U.QUERY_RESOLVE | U.COPY_SRC }),
+      read = device.createBuffer({ size: 256, usage: U.MAP_READ | U.COPY_DST }),
+      e = device.createCommandEncoder(),
+      sum = { depth: 0, colour: 0 };
+    e.resolveQuerySet(this.queries, 0, this.kinds.length, buffer, 0);
+    e.copyBufferToBuffer(buffer, 0, read, 0, 256);
+    device.queue.submit([e.finish()]);
+    await read.mapAsync(GPUMapMode.READ);
+    const all = new BigUint64Array(read.getMappedRange());
+    this.kinds.forEach((kind, i) => (sum[kind] += Number(all[i])));
+    [this.queries, buffer, read].forEach((r) => r.destroy());
+    return sum;
+  }
 }
 // mean colour, brightest pixel, how much the light varies (spread: over all, fine: from place to place),
 // typical: the colour of the middle half by brightness, without glints; over the pixels that something covers and `where` allows
@@ -675,6 +713,17 @@ export async function run(print) {
     };
   const resting = await swing(3);
   check(apart(resting) < 0.0005, `hair at rest stays as it was combed: ${f(1000 * apart(resting), 2)} mm off after 3 seconds`);
+  {
+    // light is dear, so it is worked out once for every point of the picture, however many strands lie there
+    const count = new Counted(),
+      seen = await picture([head], frameOf({ high: 0.3 }), { count }),
+      covered = 4 * seen.reduce((sum, v, i) => sum + (i % 4 === 3 ? v : 0), 0),
+      { depth, colour } = await count.won();
+    check(
+      covered > 40000 && Math.abs(colour / covered - 1) < 0.01 && depth > 1.2 * colour,
+      `strands and skin that lie behind others cost no light: ${f(colour / covered, 2)} times for each point, where ${f(depth / covered, 1)} lie`,
+    );
+  }
   const turned = await swing(0.25, (t) => about(4 * t)),
     swung = apart(turned, about(1));
   check(swung > 0.03, `when the head turns it stays behind: by ${f(100 * swung, 1)} cm at most`);

@@ -49,7 +49,7 @@ struct In {
   @location(10) dent: vec3f,
 }
 struct Out {
-  @builtin(position) clip: vec4f, @location(0) at: vec3f, @location(1) normal: vec3f, @location(2) home: vec3f, @location(3) homeNormal: vec3f,
+  @builtin(position) @invariant clip: vec4f, @location(0) at: vec3f, @location(1) normal: vec3f, @location(2) home: vec3f, @location(3) homeNormal: vec3f,
   @location(4) shape: vec4f, @location(5) marks: vec4f, @location(6) values: vec4f, @location(7) down: vec3f,
   @location(8) x: vec3f, @location(9) y: vec3f, @location(10) z: vec3f,   // the turn of an eye, by columns
   @location(11) uv: vec3f,   // z: how much of the light of the room comes through the hair
@@ -71,6 +71,7 @@ fn sunLight(shown: f32) -> Light { return Light(scene.sun.xyz, scene.sunColour.r
 fn fillLight(open: f32) -> Light { return Light(scene.fill.xyz, scene.fillColour.rgb, open); }
 fn backLight(open: f32) -> Light { return Light(scene.back.xyz, scene.backColour.rgb, open); }
 
+@fragment fn lies() {}   // only depth
 @fragment fn skinShown(i: Out) -> @location(0) vec4f {
   let n = normalize(i.normal);
   var s = skinAt(i.at, n, normalize(scene.eye.xyz - i.at), i.home, normalize(i.homeNormal));
@@ -457,19 +458,27 @@ export async function createCharacter(device, options, given) {
   // ---- pipelines ----
   const [code, castModule] = await Promise.all([shader(device, characterCode, 'character'), shader(device, castCode, 'shadow of the character')]);
   const over = { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'zero', dstFactor: 'one' } };
-  const pipeline = (entryPoint, groups, cullMode, vertex = 'body') =>
+  // Skin behind hair is not seen, and its light is dear: so first the depth of all, then the colour where that depth is met again.
+  const pipeline = (entryPoint, groups, cullMode, vertex = 'body', deep = false) =>
     device.createRenderPipelineAsync({
+      label: deep ? 'depth' : entryPoint,
       layout: device.createPipelineLayout({ bindGroupLayouts: groups }),
       vertex: { module: code, entryPoint: vertex, buffers: vertex === 'body' ? [AT, HOME, HANG, ...MORE, UV, DENT] : [AT, HANG, MORE[0]] },
-      fragment: { module: code, entryPoint, targets: [{ format, ...(vertex === 'body' ? {} : { blend: over }) }] },
+      fragment: {
+        module: code,
+        entryPoint,
+        targets: [{ format, ...(vertex === 'body' ? {} : { blend: over }), writeMask: deep ? 0 : GPUColorWrite.ALL }],
+      },
       primitive: { cullMode },
       multisample: { count: samples },
-      depthStencil: { format: depth, depthWriteEnabled: vertex === 'body', depthCompare: 'less' },
+      depthStencil: { format: depth, depthWriteEnabled: deep, depthCompare: deep || vertex !== 'body' ? 'less' : 'equal' },
     });
-  const [skinPipe, eyePipe, clothPipe, lashPipe, castPipe] = await Promise.all([
+  const [skinPipe, eyePipe, clothPipe, closedPipe, openPipe, lashPipe, castPipe] = await Promise.all([
     pipeline('skinShown', [stage.layout, own, partLayout], 'back'),
     pipeline('eyeShown', [stage.layout, own], 'back'),
     pipeline('clothShown', [stage.layout, own, partLayout], 'none'),
+    pipeline('lies', [stage.layout, own], 'back', 'body', true),
+    pipeline('lies', [stage.layout, own], 'none', 'body', true),
     pipeline('lashShown', [stage.layout, own, partLayout], 'none', 'lash'),
     device.createRenderPipelineAsync({
       layout: device.createPipelineLayout({ bindGroupLayouts: [stage.castLayout, own] }),
@@ -651,11 +660,17 @@ export async function createCharacter(device, options, given) {
       pass.setVertexBuffer(7, pressed.buffer, pressed.offset ?? 0, pressed.size);
       pass.setIndexBuffer(buffers.faces, 'uint32');
       for (const p of solid) {
+        pass.setPipeline(p.kind === 'fabric' ? openPipe : closedPipe);
+        pass.drawIndexed(p.count, 1, p.from);
+      }
+      strands?.deepen(pass);
+      pass.setBindGroup(1, group);
+      for (const p of solid) {
         pass.setPipeline(pipes[p.kind]);
         if (p.group) pass.setBindGroup(2, p.group);
         pass.drawIndexed(p.count, 1, p.from);
       }
-      strands?.draw(pass);
+      strands?.colour(pass);
       pass.setBindGroup(1, group);
       for (const p of parts)
         if (p.lashes) {
