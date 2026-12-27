@@ -1,25 +1,31 @@
 // Reads a character from an ordinary .glb (glTF 2.0) file into the form that createCharacter wants. All skinned meshes of the file become one.
 // Not read: morph targets, compressed meshes, pictures other than those of colour.
+import { makeHumanMarks } from './makehuman.js';
+import { shapeIn } from './shape_file.js';
 
 const KINDS = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
 const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
 const TOP = { 5120: 127, 5121: 255, 5122: 32767, 5123: 65535 };
 
-export async function loadCharacter(url) {
-  const answer = await fetch(url);
+// shape: the address of the file with the shape of its skin, made by tools/shapes.mjs. Without it createCharacter works that out, for a second or more
+export async function loadCharacter(url, { shape } = {}) {
+  const [answer, made] = await Promise.all([fetch(url), shape && fetch(shape).catch(() => null)]);
   if (!answer.ok) throw Error(`${url}: ${answer.status} ${answer.statusText}`);
-  return readCharacter(await answer.arrayBuffer());
+  if (shape && !made?.ok) console.warn(`${shape} is not there; the shape of the skin is worked out here`);
+  return readCharacter(await answer.arrayBuffer(), { shape: made?.ok ? await made.arrayBuffer() : null });
 }
 
 /* mesh = {
      points, normals, uv, faces, bones, weights,
      parts: [[material, from, to]], colours: {material: [r, g, b]},
      pictures: {material: {bytes, type}}   pictures of its colour, still packed as JPEG, PNG or WebP
-     marks (n x 4, if the file has _MARKS): lip, nail, moist, 0
+     marks (n x 4, if the file has _MARKS, or was made with MakeHuman): lip, nail, moist, 0
+     shape (n x 4, if it was given and belongs to this file): see shape_file.js
      hair (if there is any): { count, points, at, guides, guidePoints, ledBy, share, colour, stiffness, bone }, see createHair
      joints: names, places: where each bone begins (J x 3), up: the bone that each one hangs on, or -1
      extras } */
-export function readCharacter(file) {
+// file: the whole .glb as an ArrayBuffer; shape: the bytes of its shape file, if there is one
+export function readCharacter(file, { shape } = {}) {
   const head = new DataView(file);
   if (head.byteLength < 20 || head.getUint32(0, true) !== 0x46546c67) throw Error('not a .glb file');
   const long = head.getUint32(12, true),
@@ -108,17 +114,22 @@ export function readCharacter(file) {
     while (a !== undefined && !joints.includes(a)) a = above.get(a);
     return a === undefined ? -1 : joints.indexOf(a);
   });
+  const made = shape && shapeIn(shape, file, n);
+  if (shape && !made) console.warn('this shape file belongs to another .glb; the shape of the skin is worked out here');
+  const uv = joined(got.uv),
+    human = /makehuman/i.test(`${json.asset?.generator} ${json.asset?.copyright}`);
   return {
     points: joined(got.points),
     normals: joined(got.normals),
-    uv: joined(got.uv),
+    uv,
     faces: joined(got.faces, Uint32Array),
     bones: joined(got.bones, Uint16Array),
     weights: joined(got.weights),
     parts,
     colours,
     pictures,
-    ...(marked ? { marks: joined(got.marks) } : {}),
+    ...(marked ? { marks: joined(got.marks) } : human ? { marks: makeHumanMarks({ uv }) } : {}),
+    ...(made ? { shape: made } : {}),
     ...hairIn(json, read, names),
     joints: names,
     places: beginnings(json.skins?.[skin], read, joints.length),

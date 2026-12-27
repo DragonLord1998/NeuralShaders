@@ -1,5 +1,7 @@
 // Reading a .glb file: needs no browser. The file is put together here, with everything a character can carry. npm test runs it.
+import { existsSync, readFileSync } from 'node:fs';
 import { readCharacter } from '../src/glb.js';
+import { shapeFile } from '../src/shape_file.js';
 
 let ok = true;
 const check = (good, text) => {
@@ -77,8 +79,38 @@ check(
   'hair knows its bone and its guides',
 );
 check(Math.abs(hair.at[1] - 2) < 1e-6 && Math.abs(hair.at[5] - 1) < 1e-3, 'and its strands are in metres');
+const file = packed(json),
+  shape = shapeFile(file, mesh),
+  other = packed({ ...json, asset: { version: '2.0', copyright: 'CC0, made with MakeHuman' } });
+const told = [],
+  warn = console.warn;
+console.warn = (text) => told.push(text);
+const paired = readCharacter(file, { shape }),
+  without = readCharacter(other, { shape }),
+  broken = readCharacter(file, { shape: shape.slice(0, -2) });
+console.warn = warn;
+check(
+  paired.shape?.length === 12 && Math.abs(paired.shape[2] - 1) < 1e-3 && Math.abs(paired.shape[1] - 0.1) < 1e-5,
+  'a shape file gives roundness, thickness and openness of the skin',
+);
+check(!without.shape && !broken.shape && told.length === 2, `with another .glb it is left out, and that is said: ${told[0]}`);
+check(
+  without.marks?.length === 12 && `${without.marks}` === '1,0,0,0,0,1,0,0,0,0,1,0',
+  'marks of the file come before those found by the layout of MakeHuman',
+);
+delete json.meshes[0].primitives[0].attributes._MARKS;
+check(
+  !readCharacter(packed(json)).marks && readCharacter(packed({ ...json, asset: { generator: 'MakeHuman' } })).marks?.length === 12,
+  'without them these are used, but only if the file says that it was made with MakeHuman',
+);
 delete json.extras;
 check(!('hair' in readCharacter(packed(json))), 'a file without hair has none');
+const list = JSON.parse(readFileSync(new URL('../browser.json', import.meta.url), 'utf8')),
+  named = [...Object.values(list.modules), ...Object.values(list.files).flat()];
+check(
+  named.every((f) => existsSync(new URL(`../${f}`, import.meta.url))),
+  `browser.json names files that are there: ${named.length}`,
+);
 process.exit(ok ? 0 : 1);
 
 function packed(head) {

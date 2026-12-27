@@ -1,5 +1,6 @@
 // Bodies made from the MakeHuman base mesh all share one unwrapping, whatever they look like. So the lips can be found by it.
-// Returns marks for createCharacter: mesh.marks = makeHumanMarks(mesh). Nails are not marked.
+// Returns marks for createCharacter: mesh.marks = makeHumanMarks(mesh). Nails are not marked. readCharacter does it itself where the file says that it was
+// made with MakeHuman.
 export function makeHumanMarks({ uv }) {
   const n = uv.length / 2,
     marks = new Float32Array(4 * n);

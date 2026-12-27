@@ -13,6 +13,7 @@ export { skinTile, skinTileTexture } from './tile.js';
 export { normalMaker, shapeOf } from './mesh.js';
 export { loadCharacter, readCharacter } from './glb.js';
 export { makeHumanMarks } from './makehuman.js';
+export { shapeFile } from './shape_file.js';
 export { createCharacter } from './character.js';
 export { createFabric } from './fabric.js';
 export { createHair, growLock } from './hair.js';

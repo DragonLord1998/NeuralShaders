@@ -4,5 +4,8 @@
   "modules": {
     "all": "src/index.js",
     "mesh": "src/mesh.js"
+  },
+  "files": {
+    "shapes": ["shapes/alex.shape", "shapes/sam.shape"]
   }
 }
