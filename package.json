@@ -10,7 +10,7 @@
   },
   "scripts": {
     "start": "python3 -m http.server 8080 --directory ..",
-    "test": "node tests/state.mjs && node tests/run.mjs"
+    "test": "node tests/state.mjs && node tests/file.mjs && node tests/run.mjs"
   },
   "devDependencies": {
     "playwright": "^1.49.0"

@@ -1,0 +1,93 @@
+// Reading a .glb file: needs no browser. The file is put together here, with everything a character can carry. npm test runs it.
+import { readCharacter } from '../src/glb.js';
+
+let ok = true;
+const check = (good, text) => {
+  ok &&= !!good;
+  console.log(`${good ? 'ok  ' : 'FAIL'} ${text}`);
+};
+const KINDS = { Float32Array: 5126, Uint8Array: 5121, Uint16Array: 5123, Int16Array: 5122 };
+const bytes = [],
+  bufferViews = [],
+  accessors = [];
+const view = (data) => {
+  while (bytes.length % 4) bytes.push(0);
+  bufferViews.push({ buffer: 0, byteOffset: bytes.length, byteLength: data.byteLength });
+  bytes.push(...new Uint8Array(data.buffer));
+  return bufferViews.length - 1;
+};
+const add = (data, type, normalized = false) => {
+  const many = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }[type];
+  accessors.push({ bufferView: view(data), componentType: KINDS[data.constructor.name], count: data.length / many, type, normalized });
+  return accessors.length - 1;
+};
+const moved = (x, y, z) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, -x, -y, -z, 1]; // from the mesh to a bone that begins there
+const photo = Uint8Array.of(255, 216, 1, 2, 3);
+const json = {
+  asset: { version: '2.0' },
+  nodes: [{ name: 'body', mesh: 0, skin: 0 }, { name: 'hips', children: [2] }, { name: 'between', children: [3] }, { name: 'skull' }],
+  skins: [{ joints: [1, 3], inverseBindMatrices: add(Float32Array.from([...moved(0, 1, 0), ...moved(0, 1.5, 0.1)]), 'MAT4') }],
+  images: [{ bufferView: view(photo), mimeType: 'image/jpeg' }],
+  textures: [{ source: 0 }],
+  materials: [{ name: 'skin', pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }],
+  meshes: [
+    {
+      primitives: [
+        {
+          material: 0,
+          indices: add(Uint16Array.of(0, 1, 2), 'SCALAR'),
+          attributes: {
+            POSITION: add(Float32Array.of(0, 0, 0, 1, 0, 0, 0, 1, 0), 'VEC3'),
+            TEXCOORD_0: add(Float32Array.of(0, 0, 1, 0, 0, 1), 'VEC2'),
+            JOINTS_0: add(Uint8Array.of(0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0), 'VEC4'),
+            WEIGHTS_0: add(Float32Array.of(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0), 'VEC4'),
+            _MARKS: add(Uint8Array.of(255, 0, 0, 0, 0, 255, 0, 0, 0, 0, 255, 0), 'VEC4', true),
+          },
+        },
+      ],
+    },
+  ],
+  extras: {
+    neural_character: {
+      version: 1,
+      roles: { hips: 'hips', head: 'skull' },
+      hair: {
+        ...{ strands: add(Int16Array.of(0, 32767, 0, 0, 0, 16384), 'VEC3', true), count: 1, points: 2, size: 2 },
+        ...{ guides: add(Float32Array.of(0, 2, 0, 0, 0, 1), 'VEC3'), guide_points: 2, led_by: add(Uint16Array.of(0, 0, 0), 'VEC3') },
+        ...{ share: add(Uint16Array.of(65535, 0, 0), 'VEC3', true), colour: [0.02, 0.01, 0.01], stiffness: 0.4, role: 'head' },
+      },
+    },
+  },
+};
+Object.assign(json, { accessors, bufferViews, buffers: [{ byteLength: bytes.length }] });
+while (bytes.length % 4) bytes.push(0);
+const mesh = readCharacter(packed(json));
+check(
+  mesh.pictures.skin?.type === 'image/jpeg' && `${mesh.pictures.skin.bytes}` === `${photo}`,
+  `the picture of the skin is found: ${mesh.pictures.skin?.bytes.length} bytes, ${mesh.pictures.skin?.type}`,
+);
+check(`${mesh.marks}` === '1,0,0,0,0,1,0,0,0,0,1,0', 'lip, nail and moist places are read from _MARKS');
+check(
+  `${mesh.joints}` === 'hips,skull' && `${mesh.up}` === '-1,0' && [0, 1.5, 0.1].every((v, k) => Math.abs(mesh.places[3 + k] - v) < 1e-6),
+  'bones know where they begin and what they hang on, also over a node in between',
+);
+const { hair } = mesh;
+check(
+  hair.bone === 1 && hair.guidePoints === 2 && hair.ledBy.length === 3 && Math.abs(hair.share[0] - 1) < 1e-6,
+  'hair knows its bone and its guides',
+);
+check(Math.abs(hair.at[1] - 2) < 1e-6 && Math.abs(hair.at[5] - 1) < 1e-3, 'and its strands are in metres');
+delete json.extras;
+check(!('hair' in readCharacter(packed(json))), 'a file without hair has none');
+process.exit(ok ? 0 : 1);
+
+function packed(head) {
+  let t = JSON.stringify(head);
+  t += ' '.repeat(-t.length & 3);
+  const f = new Uint8Array(28 + t.length + bytes.length);
+  new Uint32Array(f.buffer, 0, 5).set([0x46546c67, 2, f.length, t.length, 0x4e4f534a]);
+  f.set(new TextEncoder().encode(t), 20);
+  f.set(new Uint8Array(Uint32Array.of(bytes.length, 0x004e4942).buffer), 20 + t.length);
+  f.set(bytes, 28 + t.length);
+  return f.buffer;
+}
