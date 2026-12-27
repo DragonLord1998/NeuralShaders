@@ -123,3 +123,9 @@ export const colourOf = (c) => {
   const h = c.replace('#', '');
   return [0, 2, 4].map((i) => linear(parseInt(h.slice(i, i + 2), 16) / 255));
 };
+// and back: '#rrggbb' of a linear colour
+export const hexOf = (c) =>
+  '#' +
+  Array.from(c, (v) => Math.round(255 * Math.min(1, v < 0.0031308 ? 12.92 * Math.max(v, 0) : 1.055 * v ** (1 / 2.4) - 0.055)))
+    .map((v) => v.toString(16).padStart(2, '0'))
+    .join('');

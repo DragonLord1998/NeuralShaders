@@ -35,13 +35,14 @@ import { createCharacter, loadCharacter } from './src/index.js';
 
 const mesh = await loadCharacter('alex.glb', { shape: 'shapes/alex.shape' }); // the second is not needed, but spares one or two seconds
 const character = await createCharacter(device, { format, depth: 'depth24plus', samples: 4 }, mesh);
-character.look({ tone: 0.6, oil: 0.4, iris: '#5b7f8c' });
+character.look({ tone: 0.6, oil: 0.4, iris: '#5b7f8c', hair: '#8a3f1f' }); // tone and hair: null, and they are as the character came
 character.values({ blood: 0.3, sweat: 0.7 });   // each a number, or one for every point
 character.values({ wind: [2, 0, 0] });           // metres per second, for the hair
 character.values({ boxes, floor: 0 });           // sofa, bed and floor, for the hair to lie on
 character.pose(matrices);                        // 12 numbers for each bone: rows of 3 x 4
 character.eyes({ closed: 0, blink: true });      // closed: 0 to 1; blink: now and then, by itself
 character.offset(points);                        // metres, added before the bones move the points
+character.offset(skin.offset, skin.normals);     // the same with what the flesh of NeuralBody gives, flesh.at(time)
 character.dents(clothes.dents);                  // where clothes press the skin in: an array, or a buffer on the card
 character.hide(clothes.hidden);                  // skin under clothes that need not be drawn
 
@@ -65,7 +66,7 @@ It and `createHair` offer the same `prepare`, `draw` and `destroy`. `frame = { t
 - How round, thick and open the skin is at each point is worked out at the start, which takes 1 to 2 s for Alex on a slow laptop. A shape file has it ready, see [below](#a-quicker-start).
 - `pose` wants the bones in the order of the file. If they come in another one, `character.order(names)` says once in which.
 - Parts of a mesh are skin, eyes, lashes or fabric by their names (`skin`, `eyes`, `lashes`, anything else), or by `options.kinds = { name: 'skin' }`. Lashes must be thin pieces, one for each; a card with painted lashes counts as fabric. They let through what is behind them, so draw the room before the character.
-- A colour picture in the file is used by itself. `character.tone` is the tone that was read from it: with that tone, and blood at 0, the picture shows as it is.
+- A colour picture in the file is used by itself. `character.tone` is the tone that was read from it: with that tone, and blood at 0, the picture shows as it is. `character.hairColour` is the colour that its hair came with, `'#rrggbb'`.
 - `mesh.marks` says where lips, nails and always moist places are. A file can carry them as a vertex attribute `_MARKS`: four bytes for each point, normalised, for lip, nail, moist (rims of the lids, inside of the mouth), and how far up the nail. For bodies made with MakeHuman, `makeHumanMarks(mesh)` finds the lips; if the file says that it was made with it, that happens by itself.
 
 #### Eyelids

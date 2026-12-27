@@ -5,7 +5,7 @@
 //   character.eyes({ blink: true });    // or closed: 0 to 1
 //   character.prepare(encoder, frame);  // before the picture: its shadow map
 //   character.draw(pass, frame);        // into a pass that is open already
-import { DEPTH, Stage, colourOf, filled, linear, sceneCode, shader } from './stage.js';
+import { DEPTH, Stage, colourOf, filled, hexOf, linear, sceneCode, shader } from './stage.js';
 import { skinColour, skinColourOf } from './skin_colour.wgsl.js';
 import { lightSpread } from './light_spread.wgsl.js';
 import { moisture } from './moisture.wgsl.js';
@@ -496,6 +496,7 @@ export async function createCharacter(device, options, given) {
   let pressed = { buffer: buffers.dents }, // where the dents are read from
     offBy = false, // is there an offset?
     skinNow = null; // the points where they are now, once somebody has asked for them
+  const came = { tone: look.tone, hair: hair?.colour || null }; // as it was in the file
   let shade = null;
   const scalpColour = () => {
     if (!strands) return [1, 1, 1];
@@ -506,7 +507,8 @@ export async function createCharacter(device, options, given) {
   const character = {
     parts: parts.map((p) => p.name),
     hair: strands,
-    tone: look.tone, // of the skin at first; with a picture the one it was painted in
+    tone: came.tone, // of the skin at first; with a picture the one it was painted in
+    hairColour: came.hair && hexOf(colourOf(came.hair)), // '#rrggbb' at first, or null
     // J x 12 numbers, for each bone three rows of 3 x 4: from the mesh as it was made to the room
     pose(matrices) {
       if (from) from.forEach((j, k) => skeleton.set(cut(matrices, 12 * j, 12), 12 * k));
@@ -584,9 +586,10 @@ export async function createCharacter(device, options, given) {
       strands?.values({ wet, wind: given.wind, boxes: given.boxes, floor: given.floor });
     },
     // tone 0 very light to 1 very dark, oil, pores, iris (colour), pupil, veins, tears; learned: spread light by the network;
-    // fabric: { name of the part: { colour, rough, fuzz, thread } }
+    // hair: its colour; fabric: { name of the part: { colour, rough, fuzz, thread } }. tone and hair may be null: as the character came
     look(given = {}) {
-      Object.assign(look, given);
+      Object.assign(look, given, given.tone === null ? { tone: came.tone } : null);
+      if (given.hair !== undefined) strands?.look({ colour: given.hair || came.hair });
       device.queue.writeBuffer(
         buffers.look,
         0,

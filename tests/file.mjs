@@ -111,6 +111,9 @@ check(
   named.every((f) => existsSync(new URL(`../${f}`, import.meta.url))),
   `browser.json names files that are there: ${named.length}`,
 );
+// a slip of the pen shows here in a moment, not after the browser has started
+const whole = await import('../src/index.js').catch((e) => e);
+check(whole.createCharacter && whole.hexOf(whole.colourOf('#8a3f1f')) === '#8a3f1f', `every module can be loaded ${whole.message || ''}`);
 process.exit(ok ? 0 : 1);
 
 function packed(head) {

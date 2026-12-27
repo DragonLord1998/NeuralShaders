@@ -243,7 +243,7 @@ async function show(name) {
   if (view.look) {
     shown.matrices = poseOf(meshes[0], standing({}, 0));
     lookAt(Object.values(view.look)[0]);
-    if (parts[0].hair) set.dye = hexOf(meshes[0].hair.colour);
+    if (parts[0].hair) set.dye = parts[0].hairColour;
   }
   if (view.light) Object.assign(set, view.light);
   else if (old?.view.light) Object.assign(set, { side: 0.55, height: 0.6, strength: 1.7 });
@@ -269,13 +269,6 @@ function placeOf([role, by]) {
 }
 const does = (name) => (act = { of: MOVES[name], since: now });
 const lookAt = (look) => Object.assign(cam, { at: placeOf(look), far: look[2], yaw: look[3], pitch: 0.02 });
-const hexOf = (c) =>
-  '#' +
-  Array.from(c, (v) =>
-    Math.round(255 * (v < 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055))
-      .toString(16)
-      .padStart(2, '0'),
-  ).join('');
 
 function buildViews() {
   for (const name of Object.keys(VIEWS)) {

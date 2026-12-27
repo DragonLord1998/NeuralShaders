@@ -592,6 +592,23 @@ export async function run(print) {
   check(measured(await picture([lock], lockFrame())).light < 0.6 * dryHair.light, 'more pigment makes it darker');
   lock.destroy();
 
+  // a tone and a colour of hair that were tried on can be taken off again
+  const copper = wig();
+  copper.hair.colour = kit.colourOf('#8a3f1f');
+  const tried = await kit.createCharacter(device, { ...OPTIONS, shadow: 512 }, copper),
+    seeHead = (given) => {
+      tried.look(given);
+      return picture([tried], { ...frameOf({ high: 0.8, far: 2 }), dt: 0 });
+    },
+    came = await seeHead({}),
+    other = await seeHead({ tone: 0.9, hair: '#c9b391' }),
+    again = await seeHead({ tone: null, hair: null });
+  check(
+    tried.hairColour === '#8a3f1f' && changed(came, other) > 1000 && changed(came, again) === 0,
+    `skin and hair take other colours (${changed(came, other)} pixels) and find back to their own`,
+  );
+  tried.destroy();
+
   // hair that moves: long hair on a round head
   const head = await kit.createCharacter(device, { ...OPTIONS, shadow: 512 }, wig()),
     combed = wig().hair,
