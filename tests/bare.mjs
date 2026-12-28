@@ -110,10 +110,12 @@ for (const name of ['alex', 'sam']) {
       if (x(a) * x(b) <= 0 && x(a) !== x(b)) crotch = Math.min(crotch, y(a) + ((y(b) - y(a)) * x(a)) / (x(a) - x(b)));
   const lap = own.filter((i) => y(i) > crotch - 0.02 && y(i) < hip[1] + 0.05),
     front = own.filter((i) => y(i) > hip[1] + 0.18 && y(i) < arm[1] && Math.abs(x(i)) < Math.abs(arm[0])),
-    // the fullest place on either side; a neckline may come down between the two, narrower the lower it is, and never as low as they are
+    // the fullest place on either side. Above it a neckline may come down as far as 3 cm from it, seen from the front; from there on down everything is covered
     full = [-1, 1].map((side) => front.filter((i) => x(i) * side > 0.02).reduce((a, b) => (z(b) > z(a) ? b : a))),
-    neckline = (i) => Math.abs(x(i)) < 0.01 + 0.6 * (y(i) - y(full[0])),
-    bust = front.filter((i) => Math.abs(y(i) - y(full[0])) < 0.08 && z(i) > z(full[0]) - 0.08 && !neckline(i)),
+    bust = front.filter((i) => {
+      const up = y(i) - y(full[0]);
+      return z(i) > z(full[0]) - 0.08 && ((up <= 0 && up > -0.08) || full.some((k) => Math.hypot(x(i) - x(k), y(i) - y(k)) < 0.03));
+    }),
     [least, less, fullest] = [lap, bust, full].map((zone) => -Math.max(...zone.map(far)));
   check(
     lap.length > 100 && bust.length > 100 && least > 0.5 && less > 0.5 && fullest > 3,

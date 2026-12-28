@@ -84,7 +84,7 @@ The example characters wear a suit that is part of them, and it shows under a dr
 
 What stays is the plain fabric of the suit, for you to choose something else: `character.look({ bare: 1, underwear: { colour: '#c8b4a0', grow: 2 } })` gives it a colour and lets 2 cm more of it stay all round. Both may be left out. A `grow` below 0 counts as 0, so it can only cover more than the file says, never less.
 
-There is no skin under the suit in the files, and nothing is made up but plain skin: its colour goes on from the skin at the old hem, and tone, pores, shine, redness, sweat, water and light are worked out as everywhere else. `bare.js` does the first, once, when the switch is used first; for Alex that takes 0.1 to 0.2 s on a slow laptop. `await character.prepareBare()` does it ahead, while the clothes load, and draws nothing; it gives `true` when skin can be shown in the very next picture, `false` for a suit that does not give way. Without it the suit stays whole for a moment after `look`. Until one of the two is called nothing is made: a picture of 720 by 720 pixels takes 6.4 ms with Alex and 5.5 ms with Sam, the same as before the switch was there, and 7.4 and 6.8 ms with skin drawn (the middle of 40 pictures each, in turns, on the Intel laptop).
+There is no skin under the suit in the files, and nothing is made up but plain skin: its colour goes on from the skin at the old hem, and tone, pores, shine, redness, sweat, water and light are worked out as everywhere else. `bare.js` does the first, once, when the switch is used first; for Alex that takes about 0.1 s on a slow laptop. `await character.prepareBare()` does it ahead, while the clothes load, and draws nothing; it gives `true` when skin can be shown in the very next picture, `false` for a suit that does not give way. Without it the suit stays whole for a moment after `look`. Until one of the two is called nothing is made: a picture of 720 by 720 pixels takes 5.8 ms with Alex and 5.9 ms with Sam, the same as before the switch was there, and 7.3 and 7.2 ms with skin drawn (the middle of 40 pictures each, in turns, on the Intel laptop).
 
 #### Eyelids
 
@@ -275,7 +275,6 @@ Dry hair near by is lit at the points of its strands only, and the picture reads
 - `offset(points)` works out the normals on the processor. For soft bodies that move all the time do that in a worker, with `normalMaker(mesh)(points of the mesh + offset)`, and give them along: `offset(points, normals)`.
 - Hair does not touch other hair, nor clothes that are not part of the character, nor hands. Furniture is boxes only, the eight nearest, and a pillow has the shape of its box. Only the guides are kept out of the body; a single strand can still cut through a shoulder. Ends that a shoulder holds up may bristle for a moment.
 - Dents move the skin, but do not change how light falls on it.
-- With the suit drawn as skin, a faint line stays round Alex's upper arm where the sleeve ended: the normals in the file turn quickly there. Sam has none.
 - Lashes throw no shadow. Lids move, but cheeks and brows do not go along.
 - How much hair shades the skin under it is worked out for hair as it was combed; when it swings aside, its real shadow goes along, but not this softer one.
 - Freckles, moles, scars, beards and make-up are left to a colour map of your own.
