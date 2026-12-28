@@ -59,9 +59,19 @@ const { createCharacter } = await import('../src/index.js');
 const character = await createCharacter(
   card,
   { format: 'bgra8unorm' },
-  { points: [0, 0, 0, 0.1, 0, 0, 0, 0.1, 0], faces: [0, 1, 2], uv: [0, 0, 1, 0, 0, 1] },
+  {
+    points: [0, 0, 0, 0.1, 0, 0, 0, 0.1, 0],
+    faces: [0, 1, 2, 0, 2, 1],
+    uv: [0, 0, 1, 0, 0, 1],
+    marks: [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1],
+    parts: [
+      ['skin', 0, 1],
+      ['suit', 1, 2],
+    ],
+  },
 );
 character.values({ relief: { size: 2, data: new Uint8Array(16), mirrored: true } });
+character.look({ bare: 1 });
 await new Promise((done) => setTimeout(done, 50));
 let given = 0;
 for (const d of asked)
@@ -70,7 +80,7 @@ for (const d of asked)
       given++;
       if (!namesIn(stage.module.code, stage.entryPoint).has(name)) wrong.push(`${stage.entryPoint} is given ${name} and does not use it`);
     }
-if (given < 4) wrong.push(`only ${given} constants found in ${asked.length} pipelines`);
+if (given < 9) wrong.push(`only ${given} constants found in ${asked.length} pipelines`);
 console.log(
   wrong.length
     ? `FAILED\n${wrong.join('\n')}`

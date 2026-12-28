@@ -621,6 +621,107 @@ export async function run(print) {
     );
     part.destroy();
   }
+  // A suit that gives way: the upper half of the ball wears it, and what always stays covered begins 12 mm above the middle.
+  {
+    const round = ball(0.03),
+      faces = [...round.faces],
+      points = [...round.points, ...round.points], // the suit has points of its own
+      many = round.points.length / 3,
+      upper = [],
+      lower = [];
+    for (let k = 0; k < faces.length; k += 3) {
+      const three = faces.slice(k, k + 3),
+        high = three.reduce((sum, i) => sum + round.points[3 * i + 1], 0) > 0;
+      (high ? upper : lower).push(...three.map((i) => (high ? i + many : i)));
+    }
+    const marks = Float32Array.from({ length: 8 * many }, (_, k) =>
+      k % 4 === 3 && k >= 4 * many ? Math.round(55 + 1000 * (0.012 - points[3 * (k >> 2) + 1])) / 255 : 0,
+    );
+    const mesh = { points, faces: [...upper, ...lower], marks },
+      third = upper.length / 3,
+      all = mesh.faces.length / 3,
+      dressed = (...parts) => kit.createCharacter(device, OPTIONS, { ...mesh, parts });
+    const suited = await dressed(['suit', 0, third], ['skin', third, all]),
+      bare = await dressed(['skin', 0, all]),
+      seen = (who, values = {}) => {
+        who.values({ ...rest, ...values });
+        return picture([who], frameOf({ high: 0.07 }));
+      };
+    // the largest difference in the rows between two heights, 0 the middle of the picture, 1 its upper edge
+    const apart = (a, b, from, to) => {
+      let most = 0;
+      for (let y = 0; y < SIZE; y++) {
+        const up = 1 - (2 * y) / SIZE;
+        if (up > from && up < to) for (let k = 4 * SIZE * y; k < 4 * SIZE * (y + 1); k++) most = Math.max(most, Math.abs(a[k] - b[k]));
+      }
+      return most;
+    };
+    const whole = await seen(suited);
+    const make = device.createRenderPipelineAsync;
+    let made = 0;
+    device.createRenderPipelineAsync = (...given) => (made++, make.apply(device, given));
+    suited.look({ bare: 0 });
+    const never = made,
+      ready = [await suited.prepareBare(), await bare.prepareBare()],
+      waiting = await seen(suited);
+    suited.look({ bare: 1 });
+    const gone = await seen(suited); // the very next picture
+    delete device.createRenderPipelineAsync;
+    const line = 0.35,
+      skin = await seen(bare),
+      stirred = { wet: 0.7, sweat: 0.8, blood: 0.6 },
+      [goneWet, skinWet] = [await seen(suited, stirred), await seen(bare, stirred)];
+    suited.look({ bare: 0 });
+    const wholeWet = await seen(suited, stirred),
+      again = await seen(suited);
+    suited.look({ bare: 0.4 });
+    const some = await seen(suited);
+    check(
+      never === 0 && made === 1 && apart(again, whole, -1, 1) === 0,
+      'a suit is whole to the last bit when it need not give way, and then nothing is made for it',
+    );
+    check(
+      ready[0] === true && ready[1] === false && apart(waiting, whole, -1, 1) === 0 && apart(gone, whole, -1, 1) > 0.05,
+      'skin can be prepared while nothing of it is drawn, and is there in the next picture after it is asked for',
+    );
+    check(
+      [gone, some].every((p) => apart(p, whole, line + 0.05, 1) === 0) && apart(goneWet, wholeWet, line + 0.05, 1) === 0,
+      'where the file does not allow skin the suit stays to the last bit, wet or dry, however far it gives way',
+    );
+    check(
+      apart(gone, whole, 0, line - 0.05) > 0.05 && apart(gone, skin, -1, line - 0.05) < 2e-3 && apart(goneWet, skinWet, -1, line - 0.05) < 2e-3,
+      `and where it does, there is skin as if there had never been a suit: ${f(apart(gone, skin, -1, line - 0.05), 4)} off at most, ${f(apart(goneWet, skinWet, -1, line - 0.05), 4)} flushed, wet and in sweat`,
+    );
+    const middle = (pixels) => pixels[4 * (SIZE * Math.round(0.42 * SIZE) + SIZE / 2)],
+      between = (middle(some) - middle(whole)) / (middle(gone) - middle(whole));
+    check(Math.abs(between - 0.4) < 0.02, `at 0.4 it is ${f(100 * between, 0)} % skin`);
+    // what stays can have another colour, and more of it can stay, never less
+    const chosen = async (underwear, values) => (suited.look({ bare: 1, underwear }), await seen(suited, values)),
+      same = (a, b, from = -1, to = 1) => apart(a, b, from, to) === 0,
+      odd = [];
+    for (const grow of [-3, -Infinity, NaN, '2', null, undefined]) odd.push(await chosen({ grow }));
+    const [more, most] = [await chosen({ grow: 0.5 }), await chosen({ grow: 50 })],
+      [red, redWet] = [await chosen({ colour: '#802020' }), await chosen({ colour: '#802020' }, stirred)],
+      wrong = await chosen({ colour: '#nothing' });
+    suited.look({ tone: 0.9 });
+    const dark = await chosen(null);
+    suited.look({ tone: 0.35, bare: 0, fabric: { suit: { colour: '#802020' } } });
+    const [dyed, dyedWet] = [await seen(suited), await seen(suited, stirred)];
+    check(
+      odd.every((p) => same(p, gone)) && same(wrong, gone) && same(dark, whole, line + 0.05),
+      'what always stays covered gets no smaller by a number below 0, none at all or no number, and another tone of skin is not seen there',
+    );
+    check(
+      same(more, whole, 0.25) && !same(more, gone, 0.25) && same(more, gone, -1, 0.15) && !same(more, whole, 0, 0.15) && same(most, whole),
+      'half a centimetre more of the suit stays if that is chosen, and all of it if the number is large',
+    );
+    check(
+      same(red, dyed, line + 0.05) && same(redWet, dyedWet, line + 0.05) && same(red, gone, -1, line - 0.05) && !same(red, gone),
+      'another colour for it is that of a suit dyed so, wet or dry, and leaves the skin alone',
+    );
+    suited.destroy();
+    bare.destroy();
+  }
   // half of the points wet
   const onlyLeft = Float32Array.from({ length: mesh.points.length / 3 }, (_, i) => (mesh.points[3 * i] < 0 ? 1 : 0)),
     split = await see({ blood: onlyLeft });

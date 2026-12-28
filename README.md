@@ -37,6 +37,7 @@ import { createCharacter, loadCharacter } from './src/index.js';
 const mesh = await loadCharacter('alex.glb', { shape: 'shapes/alex.shape' }); // the second is not needed, but spares one or two seconds
 const character = await createCharacter(device, { format, depth: 'depth24plus', samples: 4 }, mesh);
 character.look({ tone: 0.6, oil: 0.4, iris: '#5b7f8c', hair: '#8a3f1f' }); // tone and hair: null, and they are as the character came
+character.look({ bare: 1 });                     // somebody wears clothes: the suit gives way to skin, all but what always stays covered, see below
 character.values({ blood: 0.3, sweat: 0.7 });   // each a number, or one for every point
 character.values({ wet: 1, runs, drips });       // where water runs, and where it falls off, as NeuralBody gives them
 character.values({ wind: [2, 0, 0] });           // metres per second, for the hair
@@ -73,7 +74,15 @@ It and `createHair` offer the same `prepare`, `draw` and `destroy`. `frame = { t
 - `pose` wants the bones in the order of the file. If they come in another one, `character.order(names)` says once in which.
 - Parts of a mesh are skin, eyes, lashes or fabric by their names (`skin`, `eyes`, `lashes`, anything else), or by `options.kinds = { name: 'skin' }`. Lashes must be thin pieces, one for each; a card with painted lashes counts as fabric. They let through what is behind them, so draw the room before the character.
 - A colour picture in the file is used by itself. `character.tone` is the tone that was read from it: with that tone, and blood at 0, the picture shows as it is. `character.hairColour` is the colour that its hair came with, `'#rrggbb'`.
-- `mesh.marks` says where lips, nails and always moist places are. A file can carry them as a vertex attribute `_MARKS`: four bytes for each point, normalised, for lip, nail, moist (rims of the lids, inside of the mouth), and how far up the nail. For bodies made with MakeHuman, `makeHumanMarks(mesh)` finds the lips; if the file says that it was made with it, that happens by itself.
+- `mesh.marks` says where lips, nails and always moist places are. A file can carry them as a vertex attribute `_MARKS`: four bytes for each point, normalised, for lip, nail, moist (rims of the lids, inside of the mouth), and how far up the nail. On a suit the fourth says where it may [give way](#a-suit-under-clothes). For bodies made with MakeHuman, `makeHumanMarks(mesh)` finds the lips; if the file says that it was made with it, that happens by itself.
+
+#### A suit under clothes
+
+The example characters wear a suit that is part of them, and it shows under a dress or a top. `character.look({ bare: 1 })` draws plain skin there instead; 0, the start, draws the suit, and between the two it fades. **Bust, hips and seat always stay covered,** at every setting, dry or wet. Only the file says where: the fourth byte of `_MARKS` on the suit is how many millimetres a point is outside what stays covered, plus 55. For a suit without such marks the switch does nothing.
+
+What stays is the plain fabric of the suit, for you to choose something else: `character.look({ bare: 1, underwear: { colour: '#c8b4a0', grow: 2 } })` gives it a colour and lets 2 cm more of it stay all round. Both may be left out. A `grow` below 0 counts as 0, so it can only cover more than the file says, never less.
+
+There is no skin under the suit in the files, and nothing is made up but plain skin: its colour goes on from the skin at the old hem, and tone, pores, shine, redness, sweat, water and light are worked out as everywhere else. `bare.js` does the first, once, when the switch is used first; for Alex that takes 0.1 to 0.2 s on a slow laptop. `await character.prepareBare()` does it ahead, while the clothes load, and draws nothing; it gives `true` when skin can be shown in the very next picture, `false` for a suit that does not give way. Without it the suit stays whole for a moment after `look`. Until one of the two is called nothing is made: a picture of 720 by 720 pixels takes 6.4 ms with Alex and 5.5 ms with Sam, the same as before the switch was there, and 7.4 and 6.8 ms with skin drawn (the middle of 40 pictures each, in turns, on the Intel laptop).
 
 #### Eyelids
 
@@ -149,6 +158,7 @@ Hair was combed as it is in the file, and that is how it comes to rest. Four sec
 | `water_table.js` | `waterTable(device)` lays beads and chance down in a small table; `moistureLooked` is `moisture.wgsl.js` with both read from there, which is much quicker |
 | `ovals.js` | the larger parts of a body as stretched balls that move with the bones; `freeWay` tells how freely light passes them |
 | `relief.js` | the grooves of muscles that pull: `leaning` turns the normal, `reliefTexture(device, { size, data })` lays their picture down |
+| `bare.js` | the colour of the skin where a suit gives way: `skinUnder` |
 | `eye.wgsl.js`, `hair.wgsl.js`, `fabric.wgsl.js` | the same pattern: surface, ready, lit, around; `dropsShine` in the last one is for the drops that stand on soaked cloth |
 | `hair_moves.wgsl.js` | six compute passes that move hair; `hair_moves.js` runs them |
 | `room.wgsl.js` | a camera, three lamps, soft shadows and light from everywhere; replace it by yours |
@@ -222,6 +232,7 @@ This opens a real Chrome without a window; to use one that is installed already:
 - water runs only at the points where it is said to run, stands still in beads where it clings, and falls in drops from the places that are named; a little sweat is a faint shine, and beads come on the brow before the cheeks; beads from the table cover as much skin as worked out ones, and from afar, where none is drawn, skin stays as bright
 - wet cloth is darker and fuller in colour, with a broad, soft shine that its threads break up near by; small bright drops stand only on cloth that holds no more water
 - the relief of muscles leans skin and cloth to the right side, the other way on the other half of the body, and evens out from afar; without one, and when no muscle pulls, the picture is the same to the last bit
+- a suit gives way only where its file allows it, to the last bit, wet or dry and at every setting; there it looks as if there had never been a suit; switched off, the picture is the same to the last bit and nothing is made for it
 - values for single points, bones, offsets and a colour map do what they should; skin and cloth, drawn into one open pass, throw shadows on each other
 - lids cover the eyes of Alex, Sam and a face of numbers when they are closed, leave an open face as it was, and go along when the eyes look up or down; blinks and sleep take the time they should; a ray meets the closed lid in front of the eye; bones may come in another order
 - a character file is read with its picture, marks and hair, and with its shape file, but not with that of another; the shape files in this repo belong to the characters as they are now
@@ -261,6 +272,7 @@ Dry hair near by is lit at the points of its strands only, and the picture reads
 - `offset(points)` works out the normals on the processor. For soft bodies that move all the time do that in a worker, with `normalMaker(mesh)(points of the mesh + offset)`, and give them along: `offset(points, normals)`.
 - Hair does not touch other hair, nor clothes that are not part of the character, nor hands. Furniture is boxes only, the eight nearest, and a pillow has the shape of its box. Only the guides are kept out of the body; a single strand can still cut through a shoulder. Ends that a shoulder holds up may bristle for a moment.
 - Dents move the skin, but do not change how light falls on it.
+- With the suit drawn as skin, a faint line stays round Alex's upper arm where the sleeve ended: the normals in the file turn quickly there. Sam has none.
 - Lashes throw no shadow. Lids move, but cheeks and brows do not go along.
 - How much hair shades the skin under it is worked out for hair as it was combed; when it swings aside, its real shadow goes along, but not this softer one.
 - Freckles, moles, scars, beards and make-up are left to a colour map of your own.

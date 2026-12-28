@@ -25,6 +25,7 @@ import { sweatPlaces } from './sweat_places.js';
 import { Drips } from './drips.js';
 import { OVALS, freeWay, moveOvals, ovalsOf } from './ovals.js';
 import { leaning, reliefTexture } from './relief.js';
+import { mayBeBare, outsideCode, skinUnder, underwearOf } from './bare.js';
 
 export const characterCode =
   sceneCode +
@@ -32,8 +33,10 @@ export const characterCode =
   lightSpreadLooked +
   moistureLooked +
   /* wgsl */ `
-// tone, oil, pores, learned; colour, pupil; veins, tears; what hair leaves of the colour of the skin it grows from; the parts of the body, see ovals.js
-struct Look { skin: vec4f, iris: vec4f, eyes: vec4f, scalp: vec4f, ovals: array<vec4f, ${4 * OVALS}> }
+// tone, oil, pores, learned; colour, pupil; veins, tears, how far the suit gives way, by how much more of it stays, see underwearOf; what hair leaves of the colour
+// of the skin it grows from; a colour for what stays of the suit, and 1 if there is one; the parts of the body, see ovals.js
+struct Look { skin: vec4f, iris: vec4f, eyes: vec4f, scalp: vec4f, underwear: vec4f, ovals: array<vec4f, ${4 * OVALS}> }
+struct Under { colour: vec3f, painted: f32, curve: f32, thick: f32, open: f32, none: f32 }   // the skin that is drawn where a suit gives way, see bare.js
 struct Part { colour: vec4f, more: vec4f, paint: vec4f }   // of fabric: colour, roughness; fuzz, metres between threads. paint: what the picture is multiplied with; 1 if there is one
 @group(1) @binding(0) var<uniform> look: Look;
 @group(1) @binding(1) var<storage, read> bones: array<vec4f>;   // three rows for each
@@ -44,6 +47,7 @@ struct Part { colour: vec4f, more: vec4f, paint: vec4f }   // of fabric: colour,
 @group(1) @binding(6) var waterTable: texture_2d_array<f32>;    // beads, and chance for drops
 @group(1) @binding(7) var reliefMap: texture_2d<f32>;           // of muscles that pull, see relief.js
 @group(1) @binding(8) var<storage, read> tense: array<f32>;     // how much of it shows, for each point
+@group(1) @binding(9) var<storage, read> under: array<Under>;   // for each point
 @group(2) @binding(0) var<uniform> part: Part;
 @group(2) @binding(1) var picture: texture_2d<f32>;             // of the colour of this part, or plain white
 ` +
@@ -53,6 +57,7 @@ struct Part { colour: vec4f, more: vec4f, paint: vec4f }   // of fabric: colour,
   hairShades +
   freeWay +
   leaning +
+  outsideCode +
   /* wgsl */ `
 struct In {
   @location(0) at: vec3f, @location(1) normal: vec3f, @location(2) home: vec3f, @location(3) homeNormal: vec3f, @location(4) k: vec4u, @location(5) w: vec4f,
@@ -66,8 +71,9 @@ struct Out {
   @location(11) uv: vec4f,   // z: how much of the light of the room comes through the hair, w: how easily sweat gathers to beads
   @location(12) flow: f32,   // of water over the skin; below 0: not known
   @location(13) free: vec2f,   // how much of the lamp behind, and of what the skin mirrors here, comes past the other parts of the body
-  @location(14) tense: f32,
+  @location(14) more: vec2f,   // how much a muscle pulls; how much of the room a suit sees that gives way: its shape holds that of the skin
 }
+override BARED = false;   // set for the pipeline that draws a suit which gives way
 struct Rows { a: vec4f, b: vec4f, c: vec4f }
 fn follow(k: vec4u, w: vec4f) -> Rows {
   var m = Rows(vec4f(0), vec4f(0), vec4f(0));
@@ -79,29 +85,39 @@ fn carried(m: Rows, p: vec4f) -> vec3f { return vec3f(dot(m.a, p), dot(m.b, p), 
   let m = follow(i.k, i.w); let p = carried(m, vec4f(i.at + i.dent, 1));
   let open = freeWays(p, normalize(carried(m, vec4f(i.normal, 0))), i.k, i.w);
   var pull = 0.0; if (RELIEF) { pull = tense[point]; }
-  return Out(scene.view * vec4f(p, 1), p, carried(m, vec4f(i.normal, 0)), i.home, i.homeNormal, i.shape, i.marks, i.values, -m.b.xyz,
-    vec3f(m.a.x, m.b.x, m.c.x), vec3f(m.a.y, m.b.y, m.c.y), vec3f(m.a.z, m.b.z, m.c.z), i.uv, i.flow, open, pull);
+  var shape = i.shape; var marks = i.marks;
+  if (BARED) { let u = under[point]; shape = vec4f(u.curve, u.thick, u.open, u.painted); marks = vec4f(u.colour, i.marks.w); }
+  return Out(scene.view * vec4f(p, 1), p, carried(m, vec4f(i.normal, 0)), i.home, i.homeNormal, shape, marks, i.values, -m.b.xyz,
+    vec3f(m.a.x, m.b.x, m.c.x), vec3f(m.a.y, m.b.y, m.c.y), vec3f(m.a.z, m.b.z, m.c.z), i.uv, i.flow, open, vec2f(pull, i.shape.z));
 }
-fn normalHere(i: Out) -> vec3f { return leaning(i.normal, i.x, i.y, i.z, i.home.x, i.uv.xy, i.tense); }
+fn normalHere(i: Out) -> vec3f { return leaning(i.normal, i.x, i.y, i.z, i.home.x, i.uv.xy, i.more.x); }
 
 fn sunLight(shown: f32) -> Light { return Light(scene.sun.xyz, scene.sunColour.rgb, shown); }
 fn fillLight(open: f32) -> Light { return Light(scene.fill.xyz, scene.fillColour.rgb, open); }
 fn backLight(open: f32) -> Light { return Light(scene.back.xyz, scene.backColour.rgb, open); }
 
 @fragment fn lies() {}   // only depth
-@fragment fn skinShown(i: Out) -> @location(0) vec4f {
-  let n = normalHere(i);
-  var s = skinAt(i.at, n, normalize(scene.eye.xyz - i.at), i.home, normalize(i.homeNormal));
-  s.down = normalize(i.down); s.atX = dpdx(i.at); s.atY = dpdy(i.at); s.restX = dpdx(i.home); s.restY = dpdy(i.home);
-  s.curve = i.shape.x; s.thick = i.shape.y; s.open = i.shape.z; s.shade = i.uv.z; s.lip = i.marks.x; s.nail = i.marks.y; s.moist = i.marks.z; s.nailUp = i.marks.w;
+// What needs the pixels beside this one, so it is asked for before anything depends on the place.
+struct Spot { n: vec3f, atX: vec3f, atY: vec3f, restX: vec3f, restY: vec3f, tint: vec3f }
+fn spotAt(i: Out) -> Spot {
+  return Spot(normalHere(i), dpdx(i.at), dpdy(i.at), dpdx(i.home), dpdy(i.home), 2 * textureSample(tintMap, grainSampler, i.uv.xy).rgb);
+}
+// colour: what a picture makes of the skin, painted: how much it is one; marks: lip, nail, moist, up the nail; shape: roundness, thickness, openness, how densely hair grows
+fn skinThere(i: Out, spot: Spot, colour: vec3f, painted: f32, marks: vec4f, shape: vec4f) -> vec3f {
+  var s = skinAt(i.at, spot.n, normalize(scene.eye.xyz - i.at), i.home, normalize(i.homeNormal));
+  s.down = normalize(i.down); s.atX = spot.atX; s.atY = spot.atY; s.restX = spot.restX; s.restY = spot.restY;
+  s.curve = shape.x; s.thick = shape.y; s.open = shape.z; s.shade = i.uv.z; s.lip = marks.x; s.nail = marks.y; s.moist = marks.z; s.nailUp = marks.w;
   s.melanin = look.skin.x; s.oil = look.skin.y; s.pores = look.skin.z; s.learned = look.skin.w; s.time = scene.eye.w;
-  s.tint = 2 * textureSample(tintMap, grainSampler, i.uv.xy).rgb * textureSample(picture, grainSampler, i.uv.xy).rgb * part.paint.rgb; s.painted = part.paint.w;
-  s.tint *= mix(vec3f(1), look.scalp.rgb, i.shape.w); s.oil *= 1 - i.shape.w;   // i.shape.w: how densely hair grows here
+  s.tint = spot.tint * colour; s.painted = painted;
+  s.tint *= mix(vec3f(1), look.scalp.rgb, shape.w); s.oil *= 1 - shape.w;
   s.blood = i.values.x; s.sweat = clamp(i.values.y, 0, 1); s.wet = clamp(i.values.z, 0, 1); s.cold = clamp(i.values.w, 0, 1); s.flow = i.flow; s.gathers = i.uv.w; s.clear = i.free.y;
   let r = skinReady(s);
-  let sun = shadowInSkin(i.at, n, s.thick, i.clip.xy); let open = s.open * s.shade; let soft = skinWarm(s.open) * s.shade;
-  let c = skinAround(r) + skinLitBy(r, sunLight(sun.g), sun) + skinLitBy(r, fillLight(open), soft) + skinLitBy(r, backLight(open * i.free.x), soft * i.free.x);
-  return vec4f(finish(c), 1);
+  let sun = shadowInSkin(i.at, spot.n, s.thick, i.clip.xy); let open = s.open * s.shade; let soft = skinWarm(s.open) * s.shade;
+  return skinAround(r) + skinLitBy(r, sunLight(sun.g), sun) + skinLitBy(r, fillLight(open), soft) + skinLitBy(r, backLight(open * i.free.x), soft * i.free.x);
+}
+@fragment fn skinShown(i: Out) -> @location(0) vec4f {
+  let spot = spotAt(i); let colour = textureSample(picture, grainSampler, i.uv.xy).rgb * part.paint.rgb;
+  return vec4f(finish(skinThere(i, spot, colour, part.paint.w, i.marks, i.shape)), 1);
 }
 
 @fragment fn eyeShown(i: Out) -> @location(0) vec4f {
@@ -113,13 +129,27 @@ fn backLight(open: f32) -> Light { return Light(scene.back.xyz, scene.backColour
   return vec4f(finish(eyeAround(r) + eyeLit(r, sunLight(shown)) + eyeLit(r, fillLight(s.open))), 1);
 }
 
-@fragment fn clothShown(i: Out) -> @location(0) vec4f {
-  let n = normalHere(i); let open = i.shape.z * i.uv.z;
-  let r = fabricReady(FabricSurface(n, normalize(scene.eye.xyz - i.at), i.home, normalize(i.homeNormal), dpdx(i.at), dpdy(i.at), dpdx(i.home), dpdy(i.home),
-    part.colour.rgb * textureSample(picture, grainSampler, i.uv.xy).rgb, part.colour.w, part.more.x, part.more.y, clamp(max(i.values.z, 0.8 * (i.values.y - 0.3)), 0, 1), open));
+fn clothThere(i: Out, spot: Spot, colour: vec3f, open: f32) -> vec3f {
+  let r = fabricReady(FabricSurface(spot.n, normalize(scene.eye.xyz - i.at), i.home, normalize(i.homeNormal), spot.atX, spot.atY, spot.restX, spot.restY,
+    colour, part.colour.w, part.more.x, part.more.y, clamp(max(i.values.z, 0.8 * (i.values.y - 0.3)), 0, 1), open));
   let drops = dropsShine(r.s, scene.sun.xyz); let sun = sunLight(shadowAt(i.at + r.s.normal * 0.003, i.clip.xy, 0.0024));
   let seen = fabricAround(r) + fabricLit(r, sun) + fabricLit(r, fillLight(open)) + fabricLit(r, backLight(open * i.free.x));
-  if (drops > 0) { return vec4f(finish(seen + drops * sun.colour * sun.shown), 1); }
+  return seen + max(drops, 0) * sun.colour * sun.shown;
+}
+@fragment fn clothShown(i: Out) -> @location(0) vec4f {
+  let spot = spotAt(i); let colour = part.colour.rgb * textureSample(picture, grainSampler, i.uv.xy).rgb;
+  return vec4f(finish(clothThere(i, spot, colour, i.shape.z * i.uv.z)), 1);
+}
+// A suit that gives way: the vertex stage brings the skin under it in marks and shape, see Under, and in marks.w where it may. In the zone and at its edge there is
+// no skin, whatever is in look: that is closed fabric, as the suit is, only its colour may be another.
+@fragment fn bareShown(i: Out) -> @location(0) vec4f {
+  let spot = spotAt(i); let cloth = part.colour.rgb * textureSample(picture, grainSampler, i.uv.xy).rgb;
+  let apart = outside(i.marks.w); let soft = clamp(fwidth(apart), 1e-3, 1); let free = clamp((apart - max(look.eyes.w, 0)) / soft, 0, 1);
+  let bare = look.eyes.z * free; var seen = vec3f(0);
+  // What goes away altogether keeps its colour while it does.
+  let colour = mix(cloth, look.underwear.rgb, select(look.eyes.z * look.underwear.w, 0.0, free == 1));
+  if (bare < 1) { seen = (1 - bare) * clothThere(i, spot, colour, i.more.y * i.uv.z); }
+  if (bare > 0) { seen += bare * skinThere(i, spot, i.marks.rgb, i.shape.w, vec4f(0), vec4f(i.shape.xyz, 0)); }
   return vec4f(finish(seen), 1);
 }
 
@@ -213,12 +243,17 @@ async function pictureTexture(device, given, plain) {
   return { texture, own: true, image };
 }
 
-// The mean colour (linear) that a picture gives the skin, without lips, nails and what is always wet.
-function meanColour(image, { points: x, uv, faces }, marks, parts) {
-  const size = 256,
-    paper = new OffscreenCanvas(size, size).getContext('2d', { willReadFrequently: true });
+// (u, v) -> the colour there, linear, of a picture made size x size.
+function pixelsOf(image, size) {
+  const paper = new OffscreenCanvas(size, size).getContext('2d', { willReadFrequently: true });
   paper.drawImage(image, 0, 0, size, size);
   const { data } = paper.getImageData(0, 0, size, size),
+    at = (t) => Math.max(0, Math.min(size - 1, Math.floor((t % 1) * size)));
+  return (u, v) => [0, 1, 2].map((k) => linear(data[4 * (at(v) * size + at(u)) + k] / 255));
+}
+// The mean colour (linear) that a picture gives the skin, without lips, nails and what is always wet.
+function meanColour(image, { points: x, uv, faces }, marks, parts) {
+  const colour = pixelsOf(image, 256),
     sum = [0, 0, 0];
   let all = 0;
   for (const p of parts)
@@ -228,9 +263,7 @@ function meanColour(image, { points: x, uv, faces }, marks, parts) {
       const e = [0, 1, 2].map((k) => x[3 * b + k] - x[3 * a + k]),
         g = [0, 1, 2].map((k) => x[3 * c + k] - x[3 * a + k]);
       const area = Math.hypot(e[1] * g[2] - e[2] * g[1], e[2] * g[0] - e[0] * g[2], e[0] * g[1] - e[1] * g[0]);
-      const at = [0, 1].map((k) => Math.min(size - 1, Math.floor((((uv[2 * a + k] + uv[2 * b + k] + uv[2 * c + k]) / 3) % 1) * size)));
-      const o = 4 * (Math.max(0, at[1]) * size + Math.max(0, at[0]));
-      for (let k = 0; k < 3; k++) sum[k] += area * linear(data[o + k] / 255);
+      colour(...[0, 1].map((k) => (uv[2 * a + k] + uv[2 * b + k] + uv[2 * c + k]) / 3)).forEach((v, k) => (sum[k] += area * v));
       all += area;
     }
   return sum.map((v) => v / (all || 1));
@@ -248,14 +281,25 @@ function toneOf(colour) {
 
 const cut = (list, from, many) => (list.subarray ? list.subarray(from, from + many) : list.slice(from, from + many));
 const OUTWARD = 0.087; // five degrees, from where an eye looks to the middle of its iris
-const LOOK = { tone: 0.35, oil: 0.35, pores: 1, learned: true, iris: [0.12, 0.17, 0.2], pupil: 0.4, veins: 0.1, tears: 0.6 };
+const LOOK = {
+  tone: 0.35,
+  oil: 0.35,
+  pores: 1,
+  learned: true,
+  iris: [0.12, 0.17, 0.2],
+  pupil: 0.4,
+  veins: 0.1,
+  tears: 0.6,
+  bare: 0,
+  underwear: null,
+};
 
 /* mesh: { points (n x 3), normals, faces, bones (n x 4), weights (n x 4), parts: [[name, from, to]] } as loadCharacter gives it. All but points and faces may be missing.
    Also, if there are any:
      colours {name: [r, g, b]} and pictures {name: { bytes, type } or an image or a GPUTexture}, laid on by uv. A picture of skin shows as it is at rest; blood,
        cold, water and another tone change it as they change skin.
      shape (n x 4: roundness per metre, thickness in metres, openness, 0), else it is worked out here
-     marks (n x 4: lip, nail, always moist, how far up the nail)
+     marks (n x 4: lip, nail, always moist, how far up the nail; on fabric only the fourth counts: where the suit may give way to skin, see bare.js)
      hair, as createHair wants it: then the character makes it, moves it and draws it. character.hair is what createHair gives; options.hair = false: none.
    options.kinds: {name: 'skin' | 'eyes' | 'fabric' | 'lashes'} where the name does not tell.
    options.tint: a map for freckles, make-up and the like, on top of everything: an image, or a GPUTexture of your own. It is multiplied with the colour of the
@@ -282,6 +326,7 @@ export async function createCharacter(device, options, given) {
     marks = Float32Array.from(mesh.marks || new Float32Array(4 * n)),
     uv = Float32Array.from(mesh.uv?.length ? mesh.uv : new Float32Array(2 * n));
   // The shade of clothes: they do not follow every fold of the body. Points that skin uses as well keep theirs.
+  const asSkin = shape.slice(); // and as it is without a suit
   const onSkin = new Set(parts.filter((p) => p.kind === 'skin').flatMap((p) => Array.from(faces.subarray(p.from, p.from + p.count))));
   for (const p of parts)
     if (p.kind === 'fabric') {
@@ -435,7 +480,7 @@ export async function createCharacter(device, options, given) {
     dents: filled(device, new Float32Array(3 * n), U.VERTEX),
     faces: filled(device, faces, U.INDEX),
     bones: filled(device, skeleton, U.STORAGE),
-    look: device.createBuffer({ size: 64 + 4 * ovalsNow.length, usage: U.UNIFORM | U.COPY_DST }),
+    look: device.createBuffer({ size: 80 + 4 * ovalsNow.length, usage: U.UNIFORM | U.COPY_DST }),
   };
   const grain = skinTileTexture(device),
     spread = await spreadTable(device),
@@ -451,6 +496,7 @@ export async function createCharacter(device, options, given) {
       { binding: 6, visibility: F, texture: { viewDimension: '2d-array' } },
       { binding: 7, visibility: F, texture: {} },
       { binding: 8, visibility: V, buffer: { type: 'read-only-storage' } },
+      { binding: 9, visibility: V, buffer: { type: 'read-only-storage' } },
     ],
   });
   const partLayout = device.createBindGroupLayout({
@@ -480,10 +526,12 @@ export async function createCharacter(device, options, given) {
         water.createView(),
         picture.createView(),
         { buffer: tense },
+        { buffer: under },
       ].map((resource, binding) => ({ binding, resource })),
     });
   const smooth = { picture: reliefTexture(device, { size: 1, data: new Int8Array(4) }), tense: filled(device, new Float32Array(1), U.STORAGE) };
-  let group = groupWith(smooth),
+  let under = filled(device, new Float32Array(8), U.STORAGE), // the skin under a suit, once somebody wants to see it
+    group = groupWith(smooth),
     relief = null, // { picture, tense, pipes }, once there is one
     pulls = false; // does it show?
   for (const p of parts)
@@ -511,6 +559,9 @@ export async function createCharacter(device, options, given) {
   const [code, castModule] = await Promise.all([shader(device, characterCode, 'character'), shader(device, castCode, 'shadow of the character')]);
   const over = { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'zero', dstFactor: 'one' } };
   // Skin behind hair is not seen, and its light is dear: so first the depth of all, then the colour where that depth is met again.
+  // of the constants those that a stage uses: Safari refuses the others
+  const only = (constants, ...names) =>
+    constants && Object.fromEntries(names.filter((name) => name in constants).map((name) => [name, constants[name]]));
   const pipeline = (entryPoint, groups, cullMode, { vertex = 'body', deep = false, constants } = {}) =>
     device.createRenderPipelineAsync({
       label: deep ? 'depth' : entryPoint,
@@ -518,13 +569,13 @@ export async function createCharacter(device, options, given) {
       vertex: {
         module: code,
         entryPoint: vertex,
-        constants: constants && { RELIEF: constants.RELIEF }, // no MIRRORED: Safari refuses a constant that this stage does not use
+        constants: only(constants, 'RELIEF', 'BARED'),
         buffers: vertex === 'body' ? [AT, HOME, HANG, ...MORE, VALUES, UV, DENT] : [AT, HANG, MORE[0]],
       },
       fragment: {
         module: code,
         entryPoint,
-        constants,
+        constants: only(constants, 'RELIEF', 'MIRRORED'),
         targets: [{ format, ...(vertex === 'body' ? {} : { blend: over }), writeMask: deep ? 0 : GPUColorWrite.ALL }],
       },
       primitive: { cullMode },
@@ -546,25 +597,68 @@ export async function createCharacter(device, options, given) {
   ]);
   const pipes = { skin: skinPipe, eyes: eyePipe, fabric: clothPipe },
     drips = new Drips(device, options, stage);
+  const giving = parts.filter((p) => p.kind === 'fabric' && mayBeBare(p, faces, marks));
+  let barePipe = null;
+  const makeBare = (constants) => pipeline('bareShown', [stage.layout, own, partLayout], 'none', { constants: { ...constants, BARED: 1 } });
+  const without = (what) => (error) => console.warn(`${what}: ${error.message}`);
   // The picture is laid down at once, the pipelines that look it up take a moment: until then the character is drawn without it.
   const takeRelief = (given) => {
     const last = relief;
     relief = null;
     pulls = false;
     if (given && mesh.uv?.length) {
-      const next = (relief = { picture: reliefTexture(device, given), tense: filled(device, new Float32Array(n), U.STORAGE), pipes: null }),
-        constants = { RELIEF: 1, MIRRORED: given.mirrored ? 1 : 0 };
+      const next = (relief = {
+        picture: reliefTexture(device, given),
+        tense: filled(device, new Float32Array(n), U.STORAGE),
+        pipes: null,
+        constants: { RELIEF: 1, MIRRORED: given.mirrored ? 1 : 0 },
+      });
       Promise.all([
-        pipeline('skinShown', [stage.layout, own, partLayout], 'back', { constants }),
-        pipeline('clothShown', [stage.layout, own, partLayout], 'none', { constants }),
-      ]).then(
-        ([skin, fabric]) => (next.pipes = { ...pipes, skin, fabric }),
-        (error) => console.warn(`muscles are drawn without their relief: ${error.message}`),
-      );
+        pipeline('skinShown', [stage.layout, own, partLayout], 'back', next),
+        pipeline('clothShown', [stage.layout, own, partLayout], 'none', next),
+      ]).then(([skin, fabric]) => (next.pipes = { ...pipes, skin, fabric }), without('muscles are drawn without their relief'));
+      if (barePipe) bareRelief();
     }
     group = groupWith(relief || smooth);
     last?.picture.destroy();
     last?.tense.destroy();
+  };
+  // Only a character whose suit gives way needs this, so it is made when that is asked for first, and the suit is whole until it is there.
+  const bareRelief = () => {
+    const now = relief;
+    return makeBare(now.constants).then((pipe) => (now.bare = pipe), without('bare skin is drawn without the relief of muscles'));
+  };
+  let bareReady = giving.length ? null : Promise.resolve(false);
+  const takeBare = () => (bareReady ??= prepareBare());
+  const prepareBare = async () => {
+    const last = under;
+    under = filled(device, skinBelow(), U.STORAGE);
+    group = groupWith(relief || smooth);
+    last.destroy();
+    try {
+      barePipe = await makeBare();
+    } catch (error) {
+      without('the suit stays whole')(error);
+      return false;
+    }
+    if (relief) await bareRelief();
+    return true;
+  };
+  // What Under holds, for each point. The colour is that which the picture gives the skin beside the suit; without one skin has no colour but its tone.
+  const skinBelow = () => {
+    const out = new Float32Array(8 * n),
+      looks = new Map(readable.map((p) => [p, pixelsOf(p.picture.image, 1024)]));
+    for (let i = 0; i < n; i++) out.set([1, 1, 1, 0, asSkin[4 * i], asSkin[4 * i + 1], asSkin[4 * i + 2], 0], 8 * i);
+    if (looks.size)
+      for (const p of giving) {
+        const colours = skinUnder({ points: home, faces, marks }, p, readable, (part, corners, shares) =>
+          looks.get(part)(...[0, 1].map((k) => corners.reduce((sum, i, c) => sum + shares[c] * uv[2 * i + k], 0))),
+        );
+        if (colours)
+          for (const i of new Set(faces.subarray(p.from, p.from + p.count)))
+            if (colours[4 * i + 3] > 0) for (let k = 0; k < 4; k++) out[8 * i + k] = colours[4 * i + k] * (k < 3 ? plain[k] : 1);
+      }
+    return out;
   };
   let strands = null;
   if (hair) {
@@ -688,10 +782,17 @@ export async function createCharacter(device, options, given) {
         given.hairWet ?? (typeof given.wet === 'object' ? scalp.reduce((sum, i) => sum + given.wet[i], 0) / (scalp.length || 1) : given.wet);
       strands?.values({ wet, wind: given.wind, boxes: given.boxes, floor: given.floor });
     },
+    // Makes what look({ bare }) needs, and draws nothing of it: for while the clothes load. Resolves to true when skin can be shown at once,
+    // to false when this suit does not give way.
+    prepareBare: takeBare,
     // tone 0 very light to 1 very dark, oil, pores, iris (colour), pupil, veins, tears; learned: spread light by the network;
+    // bare: 0 to 1, how far the suit gives way to skin where the file allows it (see bare.js), for somebody who wears clothes over it; the rest of it always stays.
+    // underwear: { colour, grow } for that rest: another colour than the suit has, and by how many centimetres more of it stays; null: as in the file.
     // hair: its colour; fabric: { name of the part: { colour, rough, fuzz, thread } }. tone and hair may be null: as the character came
     look(given = {}) {
       Object.assign(look, given, given.tone === null ? { tone: came.tone } : null);
+      if (look.bare > 0) takeBare();
+      const rest = underwearOf(look.underwear, colourOf);
       if (given.hair !== undefined) strands?.look({ colour: given.hair || came.hair });
       device.queue.writeBuffer(
         buffers.look,
@@ -705,10 +806,12 @@ export async function createCharacter(device, options, given) {
           look.pupil,
           look.veins,
           look.tears,
-          0,
-          0,
+          look.bare,
+          rest.grow,
           ...scalpColour(),
           0,
+          ...rest.colour,
+          rest.chosen,
         ]),
       );
       for (const p of parts)
@@ -733,7 +836,7 @@ export async function createCharacter(device, options, given) {
       drips.step(Math.min(frame.dt || 0, 0.1), (i) =>
         pointsOf((offBy ? moved : home).subarray(3 * i, 3 * i + 3), hang.subarray(8 * i, 8 * i + 8), skeleton),
       );
-      device.queue.writeBuffer(buffers.look, 64, moveOvals(ovals, skeleton, { eye: frame.eye, pixel: pixelOf(frame) }, ovalsNow));
+      device.queue.writeBuffer(buffers.look, 80, moveOvals(ovals, skeleton, { eye: frame.eye, pixel: pixelOf(frame) }, ovalsNow));
       stage.prepare(encoder, frame, middle, size, character.cast);
       strands?.light(encoder, frame);
     },
@@ -763,9 +866,10 @@ export async function createCharacter(device, options, given) {
       }
       strands?.deepen(pass);
       pass.setBindGroup(1, group);
-      const shown = (pulls && relief.pipes) || pipes;
+      const shown = (pulls && relief.pipes) || pipes,
+        bare = look.bare > 0 && ((pulls && relief.bare) || barePipe);
       for (const p of solid) {
-        pass.setPipeline(shown[p.kind]);
+        pass.setPipeline(bare && giving.includes(p) ? bare : shown[p.kind]);
         if (p.group) pass.setBindGroup(2, p.group);
         pass.drawIndexed(p.count, 1, p.from);
       }
@@ -789,6 +893,7 @@ export async function createCharacter(device, options, given) {
       spread.destroy();
       water.destroy();
       for (const r of [smooth, relief]) for (const part of [r?.picture, r?.tense]) part?.destroy();
+      under.destroy();
       for (const t of textures) if (t.own) t.texture.destroy();
       for (const b of Object.values(buffers)) b.destroy();
       for (const p of parts) for (const b of [p.uniform, ...(p.memory || [])]) b?.destroy();
