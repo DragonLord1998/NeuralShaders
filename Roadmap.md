@@ -23,7 +23,7 @@ This list is brought up to date with every change that finishes something. "Done
 
 ## In progress
 
-Nothing at the moment.
+- [ ] A finer skin for the picture, so that the outline of arms, shoulders and hips is round from near as well: tried with another character, not in this repo yet
 
 ## Next
 
