@@ -18,11 +18,12 @@ This list is brought up to date with every change that finishes something. "Done
 - [x] A soft edge between light and shade on muscles that pull
 - [x] Fine weave without rings from further away
 - [x] No ragged shadow on the skin beside necklines and armholes, where clothes press it in
+- [x] No thin dark line at the outline of fabric
+- [x] Alex and Sam in a dress while they walk, stretch, jump and sit, looked at from near
 
 ## In progress
 
-- [ ] No thin dark line at the outline of fabric (built, being tested)
-- [ ] Alex and Sam in outfits while they walk, sit and stretch, looked at from near
+Nothing at the moment.
 
 ## Next
 

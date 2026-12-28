@@ -1343,6 +1343,41 @@ export async function run(print) {
   };
   const cloth = await kit.createFabric(device, OPTIONS, flat);
   {
+    // A coarse tube of 9 sides, lit from the right, where its outline is: there smooth normals lean away from the eye.
+    const sides = 9,
+      ring = Array.from({ length: sides }, (_, k) => [0.03 * Math.cos((2 * Math.PI * k) / sides), 0.03 * Math.sin((2 * Math.PI * k) / sides)]),
+      side = (k) => [k, k + sides, ((k + 1) % sides) + sides, k, ((k + 1) % sides) + sides, (k + 1) % sides],
+      points = Float32Array.from([-0.05, 0.05].flatMap((y) => ring.flatMap(([x, z]) => [x, y, z]))),
+      tubeOf = (which) =>
+        kit.createFabric(device, OPTIONS, {
+          points,
+          faces: Uint32Array.from(which.flatMap(side)),
+          parts: [['linen', '#8899aa', 0, 2 * which.length]],
+        }),
+      all = [...Array(sides).keys()],
+      tube = await tubeOf(all),
+      seen = await picture([tube], frameOf({ high: 0.07, light: { to: [0.8, 0, 0.6] } })),
+      at = (x, y) => seen[4 * (y * SIZE + x) + 1],
+      whole = (x, y) => seen[4 * (y * SIZE + x) + 3] > 0.99;
+    let dark = 0,
+      rows = 0;
+    for (let y = Math.round(SIZE * 0.3); y < SIZE * 0.7; y++) {
+      let x = SIZE - 1;
+      while (x > 0 && !whole(x, y)) x--;
+      if (x > 10) rows++;
+      if (at(x, y) < 0.5 * at(x - 10, y)) dark++;
+    }
+    check(rows > 100 && dark === 0, `fabric has no dark line at its outline: ${dark} of ${rows} rows`);
+    // its near half from outside, and its far half from inside, as in a skirt that one looks into
+    const front = (k) => ring[k][1] + ring[(k + 1) % sides][1] > 0,
+      halves = await Promise.all([all.filter(front), all.filter((k) => !front(k))].map(tubeOf)),
+      light = [];
+    for (const half of halves)
+      light.push(measured(await picture([half], frameOf({ high: 0.07, light: { to: [0, 0, 1] } })), (x, y) => Math.hypot(x, y) < 0.2).light);
+    check(Math.abs(light[1] / light[0] - 1) < 0.1, `and its inside is lit like its outside: ${f(light[1], 3)} and ${f(light[0], 3)}`);
+    [tube, ...halves].forEach((cloth) => cloth.destroy());
+  }
+  {
     // printed fabric: a sheet 60 cm wide, `high` metres of it in the picture
     const sheet = { ...flat, points: flat.points.map((v) => 6 * v) },
       print = { pattern: 'flowers', colour2: '#d9573c', size: 14 },

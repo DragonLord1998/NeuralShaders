@@ -18,7 +18,9 @@ fn threadsOf(restNormal: vec3f) -> mat2x3f {
   return mat2x3f(vec3f(1, 0, 0), vec3f(0, 1, 0));
 }
 fn fabricReady(given: FabricSurface) -> FabricReady {
-  var r: FabricReady; var s = given; if (dot(s.normal, s.toEye) < 0) { s.normal = -s.normal; s.restNormal = -s.restNormal; }
+  // Fabric that is seen from its inside: the triangle decides, not the smooth normal, which leans a little away from the eye at every outline.
+  var r: FabricReady; var s = given; let facing = cross(s.atX, s.atY);
+  if (dot(s.normal, facing) * dot(s.toEye, facing) < 0) { s.normal = -s.normal; s.restNormal = -s.restNormal; }
   // A plain weave, as long as each of its threads is several pixels wide. Its threads have sharp edges: at two or three pixels they already make slow rings.
   let foot = max(length(s.restX), length(s.restY)); let seen = 1 - smoothstep(0.12, 0.3, foot / s.thread);
   let threads = threadsOf(s.restNormal); let u = threads[0]; let w = threads[1];
