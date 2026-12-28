@@ -340,6 +340,40 @@ export async function run(print) {
     little.cover > 0.08 && little.cover < 0.3 && little.drops === 0 && brow.drops > 0.02 && cheek.drops === 0 && much.drops > 3 * brow.drops,
     `a little sweat is a faint shine (${f(100 * little.cover, 0)} %), at 0.35 beads cover ${f(100 * brow.drops, 1)} % of the brow and none of the cheek, at 1 ${f(100 * much.drops, 0)} %`,
   );
+  // Wet skin near and far, on 58 x 58 mm: with the beads worked out, and as a character has them, from the table. x: light sent back, y: under beads
+  const beadTable = kit.waterTable(device),
+    wetSkin = async (coat, looked, foot) => {
+      const side = 192,
+        out = await compute(
+          `${COMPUTE}@group(0) @binding(4) var waterTable: texture_2d_array<f32>;
+          ${common + skinColour + lightSpread + (looked ? kit.moistureLooked : moisture) + plain + grain + skin}@compute @workgroup_size(1) fn go(@builtin(global_invocation_id) i: vec3u) {
+            let g = given[i.x]; var s = skinAt(vec3f(0), vec3f(0, 0, 1), normalize(vec3f(-0.3, 0.2, 1)), vec3f(vec2f(vec2u(i.x % ${side}, i.x / ${side})) * 0.0003, 0.02), vec3f(0, 0, 1));
+            s.restX = vec3f(g.w, 0, 0); s.restY = vec3f(0, g.w, 0); s.atX = s.restX; s.atY = s.restY; s.pores = 0; s.sweat = g.x; s.wet = g.y; s.flow = g.z; s.gathers = 1;
+            let r = skinReady(s); made[i.x] = vec4f(skinLit(r, Light(normalize(vec3f(0.5, 0.4, 1)), vec3f(1), 1)).g, f32(length(r.film.slope) > 0.05), 0, 0); }`,
+          Float32Array.from({ length: 4 * side * side }, (_, k) => [...coat, foot][k % 4]),
+          4 * side * side,
+          looked ? [...textures, { binding: 4, resource: beadTable.createView({ dimension: '2d-array' }) }] : textures,
+        ),
+        mean = (k) => out.reduce((sum, v, i) => sum + (i % 4 === k ? v : 0), 0) / side ** 2;
+      return { light: mean(0), beads: mean(1) };
+    };
+  const [drenched, sweating] = [[0, 1, 0], [0.9, 0, 0]], // prettier-ignore
+    [worked, tabled, sweaty, afar, sweatyAfar] = [
+      await wetSkin(drenched, false, 0.0001),
+      await wetSkin(drenched, true, 0.0001),
+      await wetSkin(sweating, true, 0.0001),
+      await wetSkin(drenched, true, 0.004),
+      await wetSkin(sweating, true, 0.004),
+    ];
+  beadTable.destroy();
+  check(
+    tabled.beads > 0.1 && Math.abs(tabled.beads / worked.beads - 1) < 0.3 && Math.abs(tabled.light / worked.light - 1) < 0.03,
+    `beads from the table cover ${f(100 * tabled.beads, 0)} % of wet skin and send back ${f(tabled.light)}, worked out ${f(100 * worked.beads, 0)} % and ${f(worked.light)}`,
+  );
+  check(
+    afar.beads === 0 && Math.abs(afar.light / tabled.light - 1) < 0.02 && Math.abs(sweatyAfar.light / sweaty.light - 1) < 0.02,
+    `from afar none is drawn, and skin stays as bright: ${f(100 * (afar.light / tabled.light - 1), 1)} % wet, ${f(100 * (sweatyAfar.light / sweaty.light - 1), 1)} % sweaty`,
+  );
   // white cloth; g.y: roughness, g.z: fuzz, g.w: water
   const cloths = [0.08, 0.3, 0.7, 1].flatMap((angle) => [[angle, 0.32, 0.05, 0], [angle, 0.85, 1, 0], [angle, 0.7, 0.3, 1]]); // prettier-ignore
   const clothEnergy = await compute(

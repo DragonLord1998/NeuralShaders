@@ -144,6 +144,7 @@ Hair was combed as it is in the file, and that is how it comes to rest. Four sec
 | `light_spread.wgsl.js` | `spreadLearned` (the network) and `spreadCheap` |
 | `spread_table.js` | `spreadTable(device)` works the network out once and lays it down in a small table; `lightSpreadLooked` is `light_spread.wgsl.js` with `spreadLearned` read from there |
 | `moisture.wgsl.js` | beads, running drops, film of water, goosebumps |
+| `water_table.js` | `waterTable(device)` lays beads and chance down in a small table; `moistureLooked` is `moisture.wgsl.js` with both read from there, which is much quicker |
 | `ovals.js` | the larger parts of a body as stretched balls that move with the bones; `freeWay` tells how freely light passes them |
 | `eye.wgsl.js`, `hair.wgsl.js`, `fabric.wgsl.js` | the same pattern: surface, ready, lit, around |
 | `hair_moves.wgsl.js` | six compute passes that move hair; `hair_moves.js` runs them |
@@ -214,7 +215,7 @@ This opens a real Chrome without a window; to use one that is installed already:
 - every piece of shader code compiles on its own; the network and the colour of skin give on the graphics card what they give in Python
 - never more light comes out than went in: skin sends back at most 74 % of a lamp's light, whether dry, oily, sweaty or wet
 - wet skin is darker, fuller in colour and shinier, flushed skin redder, pale skin lighter; beads, running drops and goosebumps are there; an ear glows red against the light
-- water runs only at the points where it is said to run, stands still in beads where it clings, and falls in drops from the places that are named; a little sweat is a faint shine, and beads come on the brow before the cheeks
+- water runs only at the points where it is said to run, stands still in beads where it clings, and falls in drops from the places that are named; a little sweat is a faint shine, and beads come on the brow before the cheeks; beads from the table cover as much skin as worked out ones, and from afar, where none is drawn, skin stays as bright
 - values for single points, bones, offsets and a colour map do what they should; skin and cloth, drawn into one open pass, throw shadows on each other
 - lids cover the eyes of Alex, Sam and a face of numbers when they are closed, leave an open face as it was, and go along when the eyes look up or down; blinks and sleep take the time they should; a ray meets the closed lid in front of the eye; bones may come in another order
 - a character file is read with its picture, marks and hair, and with its shape file, but not with that of another; the shape files in this repo belong to the characters as they are now
@@ -228,7 +229,9 @@ Time for a million pixels of skin at tone 0.35, three lights, a shadow and 4 sam
 
 | Dry, `spreadCheap` | Dry, network from its table | Goosebumps | Sweat | Wet | Wet, water runs |
 | --- | --- | --- | --- | --- | --- |
-| 24 ms | 24 ms | 32 ms | 59 ms | 59 ms | 63 ms |
+| 25 ms | 25 ms | 26 ms | 35 ms | 35 ms | 38 ms |
+
+Under the shower Alex without hair takes about a quarter to a third longer than dry, 1600 x 1112 on the same card at 1000 MHz: 18 ms and 13 for head and shoulders, 14 and 11 for the upper half, 8 and 7 for the whole body. Beads that become smaller than a pixel or two are not drawn any more. Their glitter is added to the light of the skin instead, so that it stays as bright from afar, within 2 %, and flickers less.
 
 From the request for the file until Alex can be drawn it takes 2.9 s with a shape file and 4.3 s without, for Sam 0.9 and 1.7 s, on the same laptop beside other programs.
 

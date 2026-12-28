@@ -5,6 +5,7 @@ export { skinColour } from './skin_colour.wgsl.js';
 export { lightSpread } from './light_spread.wgsl.js';
 export { lightSpreadLooked, spreadTable } from './spread_table.js';
 export { moisture } from './moisture.wgsl.js';
+export { moistureLooked, waterTable } from './water_table.js';
 export { skin } from './skin.wgsl.js';
 export { eye } from './eye.wgsl.js';
 export { hair, ribbons } from './hair.wgsl.js';

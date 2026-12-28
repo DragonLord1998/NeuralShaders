@@ -89,7 +89,7 @@ fn skinReady(given: SkinSurface) -> SkinReady {
     r.film.cover = max(r.film.cover, s.nail); r.film.rough = mix(r.film.rough, mix(0.24, 0.10, s.wet), s.nail); r.film.f0 = mix(0.02, 0.045, s.nail);
   }
   // The way light spreads was learned for skin: with a colour whiter than any skin more would come out than went in.
-  r.base = clamp(underWater(r.base, r.film.cover * bare * select(1.0, 1.5, s.flow >= 0 && s.wet > 0)), vec3f(0.002), vec3f(0.9));
+  r.base = clamp(underWater(r.base, mix(r.film.cover, 1.0, 0.83 * r.film.far) * bare * select(1.0, 1.5, s.flow >= 0 && s.wet > 0)), vec3f(0.002), vec3f(0.9));
 
   r.fine = tilt(s.normal, s.atX, s.atY, vec2f(dot(slope, s.restX), dot(slope, s.restY)));
   // Red light has forgotten the bumps when it comes out again, blue still shows them.
@@ -117,8 +117,8 @@ fn skinLitBy(r: SkinReady, l: Light, shown: vec3f) -> vec3f {
   var inside: vec3f;
   if (s.learned > 0.5) { inside = spreadLearned(c, s.curve, s.thick, r.blood); } else { inside = spreadCheap(c, s.curve, s.thick, r.blood); }
   inside += max(vec3f(dot(r.red, l.to), dot(r.green, l.to), dot(r.blue, l.to)), vec3f(0)) - max(c, 0);
-  // Drops gather light on the side away from the lamp.
-  inside *= 1 + clamp(0.8 * dot(s.normal - r.wetNormal, l.to), -0.3, 0.3) * r.film.cover;
+  // Drops gather light on the side away from the lamp; those too small to be drawn, as the mean of a whole drop.
+  inside *= 1 + clamp(0.8 * dot(s.normal - r.wetNormal, l.to), -0.3, 0.3) * r.film.cover + 0.09 * max(c, 0) * r.film.far;
   let nv = clamp(dot(s.normal, s.toEye), 0, 1);
   let out = (1 - skinGlance(r, nv)) * (1 - skinGlance(r, clamp(c, 0, 1)));
   var colour = r.base * max(inside, vec3f(0)) * shown * out;
@@ -127,7 +127,14 @@ fn skinLitBy(r: SkinReady, l: Light, shown: vec3f) -> vec3f {
     let dry = r.shine * (0.82 * ggx(r.fine, s.toEye, l.to, a, r.f0) + 0.18 * ggx(r.fine, s.toEye, l.to, a * 0.35, r.f0));
     // Seen or lit along the surface, water throws back nearly all by itself.
     let glint = 1 + (r.film.glint - 1) * smoothstep(0.0, 0.5, min(c, nv));
-    colour += mix(dry, glint * ggx(r.wetNormal, s.toEye, l.to, w, r.film.f0), r.film.cover) * l.shown * smoothstep(-0.05, 0.05, c);
+    var back = mix(dry, glint * ggx(r.wetNormal, s.toEye, l.to, w, r.film.f0), r.film.cover);
+    // Beads too small to be drawn. The sides of a dome have every slope up to 45 degrees alike, so an even share of them throws the lamp into the eye.
+    if (r.film.far > 0 && c > 0) {
+      let near = max(sqrt(0.5 + 0.5 * dot(s.toEye, l.to)), 0.1); let lean = max((c + nv) / (2 * near), 0.5);   // cosines: from half way between lamp and eye to the lamp, and to the skin
+      let glitter = (0.02 + 0.98 * pow(1 - near, 5)) * 0.25 / (near * lean * lean * lean) * smoothstep(0.70, 0.82, lean);   // flatter at its rim
+      back = mix(back, (1 + 5 * smoothstep(0.0, 0.5, min(c, nv))) * glitter, r.film.far);
+    }
+    colour += back * l.shown * smoothstep(-0.05, 0.05, c);
   }
   return colour * l.colour;
 }
