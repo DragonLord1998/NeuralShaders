@@ -7,12 +7,37 @@ const KINDS = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint1
 const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
 const TOP = { 5120: 127, 5121: 255, 5122: 32767, 5123: 65535 };
 
+const WAITS = [0.5, 1.5, 4]; // seconds before each new try
+
+// The bytes of a file. A server that is busy for a moment (429, 5xx) or gives no answer is asked again; a file that is not there (404) is not.
+async function bytesOf(url) {
+  for (let turn = 0; ; turn++) {
+    let status = 0, // 0: no answer, or it broke off
+      why;
+    try {
+      const answer = await fetch(url);
+      if (answer.ok) return await answer.arrayBuffer();
+      status = answer.status;
+      why = `${status} ${answer.statusText}`;
+    } catch (error) {
+      why = error.message;
+    }
+    if (turn === WAITS.length || (status && status !== 429 && status < 500)) throw Error(`${url}: ${why}`);
+    await new Promise((done) => setTimeout(done, 1000 * WAITS[turn]));
+  }
+}
+
 // shape: the address of the file with the shape of its skin, made by tools/shapes.mjs. Without it createCharacter works that out, for a second or more
 export async function loadCharacter(url, { shape } = {}) {
-  const [answer, made] = await Promise.all([fetch(url), shape && fetch(shape).catch(() => null)]);
-  if (!answer.ok) throw Error(`${url}: ${answer.status} ${answer.statusText}`);
-  if (shape && !made?.ok) console.warn(`${shape} is not there; the shape of the skin is worked out here`);
-  return readCharacter(await answer.arrayBuffer(), { shape: made?.ok ? await made.arrayBuffer() : null });
+  const [file, made] = await Promise.all([
+    bytesOf(url),
+    shape &&
+      bytesOf(shape).catch((error) => {
+        console.warn(`${error.message}; the shape of the skin is worked out here`);
+        return null;
+      }),
+  ]);
+  return readCharacter(file, { shape: made });
 }
 
 /* mesh = {

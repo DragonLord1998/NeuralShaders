@@ -1,6 +1,6 @@
 // Reading a .glb file: needs no browser. The file is put together here, with everything a character can carry. npm test runs it.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { readCharacter } from '../src/glb.js';
+import { loadCharacter, readCharacter } from '../src/glb.js';
 import { thicknessOf } from '../src/hair_shape.js';
 import { evenOut } from '../src/mesh.js';
 import { shapeFile } from '../src/shape_file.js';
@@ -96,6 +96,47 @@ check(
   'a shape file gives roundness, thickness and openness of the skin',
 );
 check(!without.shape && !broken.shape && told.length === 2, `with another .glb it is left out, and that is said: ${told[0]}`);
+// A server that stumbles. answers: what it says in turn for each address: a status, 'silent' (no connection) or 'breaks' (it stops halfway); then the file.
+const asked = async (answers) => {
+  const { fetch, setTimeout } = globalThis,
+    waited = [],
+    said = [],
+    turns = {};
+  globalThis.setTimeout = (go, ms) => (waited.push(ms / 1000), queueMicrotask(go));
+  console.warn = (text) => said.push(text);
+  globalThis.fetch = async (url) => {
+    const turn = (turns[url] = (turns[url] || 0) + 1),
+      now = answers[url][turn - 1] ?? 200;
+    if (now === 'silent') throw TypeError('Failed to fetch');
+    if (now === 'breaks') return { ok: true, status: 200, arrayBuffer: () => Promise.reject(TypeError('network error')) };
+    return { ok: now === 200, status: now, statusText: 'told', arrayBuffer: async () => (url === 'a.glb' ? file : shape) };
+  };
+  const mesh = await loadCharacter('a.glb', { shape: 'a.shape' }).catch((error) => error);
+  Object.assign(globalThis, { fetch, setTimeout });
+  console.warn = warn;
+  return { mesh, turns, waited: `${waited}`, said };
+};
+{
+  const busy = await asked({ 'a.glb': [503, 429, 'silent'], 'a.shape': [] }),
+    shapeBusy = await asked({ 'a.glb': [], 'a.shape': ['breaks', 500] }),
+    down = await asked({ 'a.glb': Array(9).fill(503), 'a.shape': [] }),
+    gone = await asked({ 'a.glb': [404], 'a.shape': [] }),
+    noShape = await asked({ 'a.glb': [], 'a.shape': [404] });
+  check(
+    busy.mesh.shape && busy.turns['a.glb'] === 4 && busy.waited === '0.5,1.5,4' && shapeBusy.mesh.shape && shapeBusy.waited === '0.5,1.5',
+    `a busy server is asked again, for the character and for its shape: after ${busy.waited} s`,
+  );
+  check(down.mesh.message === 'a.glb: 503 told' && down.turns['a.glb'] === 4, `after three more tries it is given up: ${down.mesh.message}`);
+  check(
+    gone.mesh.message === 'a.glb: 404 told' &&
+      gone.turns['a.glb'] === 1 &&
+      !gone.waited &&
+      noShape.mesh.points &&
+      !noShape.mesh.shape &&
+      !noShape.waited,
+    `a file that is not there is asked for once; without its shape the character comes all the same: ${noShape.said[0]}`,
+  );
+}
 check(
   without.marks?.length === 12 && `${without.marks}` === '1,0,0,0,0,1,0,0,0,0,1,0',
   'marks of the file come before those found by the layout of MakeHuman',

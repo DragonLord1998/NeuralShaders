@@ -114,7 +114,7 @@ npm run shapes                            # shapes/alex.shape and shapes/sam.sha
 node tools/shapes.mjs one.glb one.shape   # for a character of your own
 ```
 
-`loadCharacter(url, { shape: url })` loads both files at once; `readCharacter(bytes, { shape: bytes })` does the same with what you have already. The shape file holds a sum of the `.glb` it was made from. If it belongs to another one, or is missing, the browser's console says so and the shape is worked out in the page. `npm test` makes the files of the example characters anew and compares them.
+`loadCharacter(url, { shape: url })` loads both files at once, and asks a server that is busy or silent up to three times more, after 0.5, 1.5 and 4 seconds; `readCharacter(bytes, { shape: bytes })` does the same with what you have already. The shape file holds a sum of the `.glb` it was made from. If it belongs to another one, or is missing, the browser's console says so and the shape is worked out in the page. `npm test` makes the files of the example characters anew and compares them.
 
 #### Hair
 
