@@ -50,8 +50,10 @@ fn lamp(l: vec4f, colour: vec4f, shown: f32) -> Light { return Light(l.xyz, colo
 @fragment fn clothShown(i: Out) -> @location(0) vec4f {
   let r = silky(fabricReady(FabricSurface(normalize(i.normal), normalize(scene.eye.xyz - i.at), i.home, normalize(i.homeNormal), dpdx(i.at), dpdy(i.at), dpdx(i.home), dpdy(i.home),
     cloth.colour.rgb, cloth.colour.w, cloth.more.x, cloth.more.y, clamp(i.wet, 0, 1), 1)), cloth.more.z);
-  let shown = shadowAt(i.at + r.s.normal * 0.004, i.clip.xy, 0.0024);
-  return vec4f(finish(fabricAround(r) + fabricLit(r, lamp(scene.sun, scene.sunColour, shown)) + fabricLit(r, lamp(scene.fill, scene.fillColour, 1)) + fabricLit(r, lamp(scene.back, scene.backColour, 1))), 1);
+  let drops = dropsShine(r.s, scene.sun.xyz); let sun = lamp(scene.sun, scene.sunColour, shadowAt(i.at + r.s.normal * 0.004, i.clip.xy, 0.0024));
+  let seen = fabricAround(r) + fabricLit(r, sun) + fabricLit(r, lamp(scene.fill, scene.fillColour, 1)) + fabricLit(r, lamp(scene.back, scene.backColour, 1));
+  if (drops > 0) { return vec4f(finish(seen + drops * sun.colour * sun.shown), 1); }
+  return vec4f(finish(seen), 1);
 }
 `;
 const castCode = /* wgsl */ `

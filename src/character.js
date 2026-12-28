@@ -117,8 +117,10 @@ fn backLight(open: f32) -> Light { return Light(scene.back.xyz, scene.backColour
   let n = normalHere(i); let open = i.shape.z * i.uv.z;
   let r = fabricReady(FabricSurface(n, normalize(scene.eye.xyz - i.at), i.home, normalize(i.homeNormal), dpdx(i.at), dpdy(i.at), dpdx(i.home), dpdy(i.home),
     part.colour.rgb * textureSample(picture, grainSampler, i.uv.xy).rgb, part.colour.w, part.more.x, part.more.y, clamp(max(i.values.z, 0.8 * (i.values.y - 0.3)), 0, 1), open));
-  let shown = shadowAt(i.at + r.s.normal * 0.003, i.clip.xy, 0.0024);
-  return vec4f(finish(fabricAround(r) + fabricLit(r, sunLight(shown)) + fabricLit(r, fillLight(open)) + fabricLit(r, backLight(open * i.free.x))), 1);
+  let drops = dropsShine(r.s, scene.sun.xyz); let sun = sunLight(shadowAt(i.at + r.s.normal * 0.003, i.clip.xy, 0.0024));
+  let seen = fabricAround(r) + fabricLit(r, sun) + fabricLit(r, fillLight(open)) + fabricLit(r, backLight(open * i.free.x));
+  if (drops > 0) { return vec4f(finish(seen + drops * sun.colour * sun.shown), 1); }
+  return vec4f(finish(seen), 1);
 }
 
 // Lashes: lines with a thickness, see lashes.js. Finer than a pixel they are drawn a pixel wide and let through what is behind them.

@@ -149,7 +149,7 @@ Hair was combed as it is in the file, and that is how it comes to rest. Four sec
 | `water_table.js` | `waterTable(device)` lays beads and chance down in a small table; `moistureLooked` is `moisture.wgsl.js` with both read from there, which is much quicker |
 | `ovals.js` | the larger parts of a body as stretched balls that move with the bones; `freeWay` tells how freely light passes them |
 | `relief.js` | the grooves of muscles that pull: `leaning` turns the normal, `reliefTexture(device, { size, data })` lays their picture down |
-| `eye.wgsl.js`, `hair.wgsl.js`, `fabric.wgsl.js` | the same pattern: surface, ready, lit, around |
+| `eye.wgsl.js`, `hair.wgsl.js`, `fabric.wgsl.js` | the same pattern: surface, ready, lit, around; `dropsShine` in the last one is for the drops that stand on soaked cloth |
 | `hair_moves.wgsl.js` | six compute passes that move hair; `hair_moves.js` runs them |
 | `room.wgsl.js` | a camera, three lamps, soft shadows and light from everywhere; replace it by yours |
 
@@ -220,6 +220,7 @@ This opens a real Chrome without a window; to use one that is installed already:
 - never more light comes out than went in: skin sends back at most 74 % of a lamp's light, whether dry, oily, sweaty or wet
 - wet skin is darker, fuller in colour and shinier, flushed skin redder, pale skin lighter; beads, running drops and goosebumps are there; an ear glows red against the light
 - water runs only at the points where it is said to run, stands still in beads where it clings, and falls in drops from the places that are named; a little sweat is a faint shine, and beads come on the brow before the cheeks; beads from the table cover as much skin as worked out ones, and from afar, where none is drawn, skin stays as bright
+- wet cloth is darker and fuller in colour, with a broad, soft shine that its threads break up near by; small bright drops stand only on cloth that holds no more water
 - the relief of muscles leans skin and cloth to the right side, the other way on the other half of the body, and evens out from afar; without one, and when no muscle pulls, the picture is the same to the last bit
 - values for single points, bones, offsets and a colour map do what they should; skin and cloth, drawn into one open pass, throw shadows on each other
 - lids cover the eyes of Alex, Sam and a face of numbers when they are closed, leave an open face as it was, and go along when the eyes look up or down; blinks and sleep take the time they should; a ray meets the closed lid in front of the eye; bones may come in another order
@@ -246,7 +247,7 @@ To move the hair of Alex, 440 guides with 14,000 strands, takes 1.5 ms on the sa
 
 A character is drawn in two rounds: first only its depth, then its colour, so that skin behind hair and strands behind strands cost no light. Alex with hair, 1600 x 1112 with four samples, on the same card at 1000 MHz: 35 ms instead of 50 for head and shoulders, 18 instead of 25 for the upper half, 10 instead of 13 for the whole body, without the shadow map (the middle of 14 pictures, taken in turns). With all that is described here it is 21, 14 and 8 ms by now.
 
-Clothes are drawn in the same two rounds. A skirt of silk that fills the picture takes 14 ms instead of 20 that way, on the same card, because its inside costs no light.
+Clothes are drawn in the same two rounds. A skirt of silk that fills the picture takes 14 ms instead of 20 that way, on the same card, because its inside costs no light. Drops on soaked cloth cost time: jersey that fills the picture takes 10.9 ms wet instead of 9.3, and dry 9.9 instead of 9.2. On the suit of Alex, near by, it is 0.7 ms wet and nothing dry.
 
 Dry hair near by is lit at the points of its strands only, and the picture reads the light between them: 28 ms instead of 36 for head and shoulders, on the same card in the same way. From further away that wins nothing, and on wet hair the finest glints got lost, so there light is worked out for every point of the picture.
 

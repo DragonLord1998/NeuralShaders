@@ -397,6 +397,24 @@ export async function run(print) {
   );
 
   {
+    // Black cloth, soaked but without drops, seen from above; the lamp stands 0 or 20 degrees aside. First from afar, then at 40 places where its threads are seen.
+    const shine = await compute(
+      `${COMPUTE}${alone.fabric}@compute @workgroup_size(1) fn go() { for (var i = 0; i < 42; i++) {
+        let near = i > 1; let step = select(0.01, 0.0001, near); let rest = select(vec3f(0.0004, 0.0004, 0), vec3f(0.00023 * f32(i), 0.00031 * f32(i), 0), near);
+        let r = fabricReady(FabricSurface(vec3f(0, 0, 1), vec3f(0, 0, 1), rest, vec3f(0, 0, 1), vec3f(step, 0, 0), vec3f(0, step, 0), vec3f(step, 0, 0), vec3f(0, step, 0), vec3f(0), 0.7, 0.4, 0.0009, 0.85, 1));
+        made[i] = vec4f(fabricLit(r, Light(select(vec3f(0, 0, 1), vec3f(0.342, 0, 0.94), i == 1), vec3f(1), 1)), given[0].x); } }`,
+      new Float32Array(4),
+      168,
+    );
+    const [top, aside, ...places] = Array.from({ length: 42 }, (_, i) => shine[4 * i]),
+      mean = places.reduce((a, b) => a + b) / places.length;
+    check(
+      aside > 0.4 * top && Math.max(...places) > 1.5 * mean && Math.abs(mean / top - 1) < 0.25,
+      `wet cloth has a broad, soft shine: 20 degrees aside ${f((100 * aside) / top, 0)} % are left; near by the threads break it up, the brightest place has ${f(Math.max(...places) / mean, 1)} times the mean, and that is ${f(mean / top, 2)} times the light from afar`,
+    );
+  }
+
+  {
     // white silk and satin; g.y: how silky, g.z: 0 the light comes across the threads, 1 along them
     const silkLook = (much, turned) => `silky(fabricReady(FabricSurface(vec3f(0, 0, 1), v, vec3f(0.0001, 0.0001, 0), vec3f(0, 0, 1),
         select(vec3f(1, 0, 0), vec3f(0, 1, 0), ${turned} > 0), select(vec3f(0, 1, 0), vec3f(1, 0, 0), ${turned} > 0), vec3f(1, 0, 0), vec3f(0, 1, 0), vec3f(COLOUR), 0.4, 0.05, 0.0003, 0, 1)), ${much})`;
@@ -1226,7 +1244,27 @@ export async function run(print) {
   const dryCloth = measured(await picture([cloth], frameOf({ high: 0.12 })));
   cloth.values({ wet: 1 });
   const wetCloth = measured(await picture([cloth], frameOf({ high: 0.12 })));
-  check(wetCloth.light < 0.8 * dryCloth.light, `wet linen is darker: ${f(wetCloth.light)} against ${f(dryCloth.light)}`);
+  const blue = ({ mean }) => mean[2] / mean[0];
+  check(
+    wetCloth.light < 0.8 * dryCloth.light && blue(wetCloth) > 1.03 * blue(dryCloth),
+    `wet linen is darker, ${f(wetCloth.light)} against ${f(dryCloth.light)}, and fuller in colour: ${f(blue(wetCloth), 2)} times as much blue as red against ${f(blue(dryCloth), 2)}`,
+  );
+  {
+    // bright drops stand only on cloth that holds no more water, and none smaller than a pixel is drawn
+    const bright = async (wet, high) => {
+      cloth.values({ wet });
+      const seen = await picture([cloth], frameOf({ high })),
+        light = Array.from({ length: seen.length / 4 }, (_, i) => (seen[4 * i + 3] > 0.99 ? seen[4 * i + 1] : 0)).filter((v) => v > 0),
+        usual = light.toSorted((a, b) => a - b)[light.length >> 1];
+      return (100 * light.filter((v) => v > 3 * usual).length) / light.length;
+    };
+    const [soaked, damp, far] = [await bright(1, 0.1), await bright(0.8, 0.1), await bright(1, 0.6)];
+    check(
+      soaked > 0.01 && soaked < 3 && damp === 0 && far === 0,
+      `small bright drops stand on ${f(soaked, 2)} % of soaked cloth, none on damp cloth (${damp}) and none from afar (${far})`,
+    );
+    cloth.values({ wet: 1 });
+  }
 
   {
     // the same from the card, as clothes that are simulated there
