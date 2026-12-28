@@ -24,6 +24,7 @@ import { thicknessOf } from './hair_shape.js';
 import { sweatPlaces } from './sweat_places.js';
 import { Drips } from './drips.js';
 import { OVALS, freeWay, moveOvals, ovalsOf } from './ovals.js';
+import { leaning, reliefTexture } from './relief.js';
 
 export const characterCode =
   sceneCode +
@@ -41,6 +42,8 @@ struct Part { colour: vec4f, more: vec4f, paint: vec4f }   // of fabric: colour,
 @group(1) @binding(4) var tintMap: texture_2d<f32>;             // of the skin, if there is one
 @group(1) @binding(5) var spreadTable: texture_3d<f32>;         // how light spreads in skin
 @group(1) @binding(6) var waterTable: texture_2d_array<f32>;    // beads, and chance for drops
+@group(1) @binding(7) var reliefMap: texture_2d<f32>;           // of muscles that pull, see relief.js
+@group(1) @binding(8) var<storage, read> tense: array<f32>;     // how much of it shows, for each point
 @group(2) @binding(0) var<uniform> part: Part;
 @group(2) @binding(1) var picture: texture_2d<f32>;             // of the colour of this part, or plain white
 ` +
@@ -49,6 +52,7 @@ struct Part { colour: vec4f, more: vec4f, paint: vec4f }   // of fabric: colour,
   fabric +
   hairShades +
   freeWay +
+  leaning +
   /* wgsl */ `
 struct In {
   @location(0) at: vec3f, @location(1) normal: vec3f, @location(2) home: vec3f, @location(3) homeNormal: vec3f, @location(4) k: vec4u, @location(5) w: vec4f,
@@ -62,6 +66,7 @@ struct Out {
   @location(11) uv: vec4f,   // z: how much of the light of the room comes through the hair, w: how easily sweat gathers to beads
   @location(12) flow: f32,   // of water over the skin; below 0: not known
   @location(13) free: vec2f,   // how much of the lamp behind, and of what the skin mirrors here, comes past the other parts of the body
+  @location(14) tense: f32,
 }
 struct Rows { a: vec4f, b: vec4f, c: vec4f }
 fn follow(k: vec4u, w: vec4f) -> Rows {
@@ -70,12 +75,14 @@ fn follow(k: vec4u, w: vec4f) -> Rows {
   return m;
 }
 fn carried(m: Rows, p: vec4f) -> vec3f { return vec3f(dot(m.a, p), dot(m.b, p), dot(m.c, p)); }
-@vertex fn body(i: In) -> Out {
+@vertex fn body(i: In, @builtin(vertex_index) point: u32) -> Out {
   let m = follow(i.k, i.w); let p = carried(m, vec4f(i.at + i.dent, 1));
   let open = freeWays(p, normalize(carried(m, vec4f(i.normal, 0))), i.k, i.w);
+  var pull = 0.0; if (RELIEF) { pull = tense[point]; }
   return Out(scene.view * vec4f(p, 1), p, carried(m, vec4f(i.normal, 0)), i.home, i.homeNormal, i.shape, i.marks, i.values, -m.b.xyz,
-    vec3f(m.a.x, m.b.x, m.c.x), vec3f(m.a.y, m.b.y, m.c.y), vec3f(m.a.z, m.b.z, m.c.z), i.uv, i.flow, open);
+    vec3f(m.a.x, m.b.x, m.c.x), vec3f(m.a.y, m.b.y, m.c.y), vec3f(m.a.z, m.b.z, m.c.z), i.uv, i.flow, open, pull);
 }
+fn normalHere(i: Out) -> vec3f { return leaning(i.normal, i.x, i.y, i.z, i.home.x, i.uv.xy, i.tense); }
 
 fn sunLight(shown: f32) -> Light { return Light(scene.sun.xyz, scene.sunColour.rgb, shown); }
 fn fillLight(open: f32) -> Light { return Light(scene.fill.xyz, scene.fillColour.rgb, open); }
@@ -83,7 +90,7 @@ fn backLight(open: f32) -> Light { return Light(scene.back.xyz, scene.backColour
 
 @fragment fn lies() {}   // only depth
 @fragment fn skinShown(i: Out) -> @location(0) vec4f {
-  let n = normalize(i.normal);
+  let n = normalHere(i);
   var s = skinAt(i.at, n, normalize(scene.eye.xyz - i.at), i.home, normalize(i.homeNormal));
   s.down = normalize(i.down); s.atX = dpdx(i.at); s.atY = dpdy(i.at); s.restX = dpdx(i.home); s.restY = dpdy(i.home);
   s.curve = i.shape.x; s.thick = i.shape.y; s.open = i.shape.z; s.shade = i.uv.z; s.lip = i.marks.x; s.nail = i.marks.y; s.moist = i.marks.z; s.nailUp = i.marks.w;
@@ -107,7 +114,7 @@ fn backLight(open: f32) -> Light { return Light(scene.back.xyz, scene.backColour
 }
 
 @fragment fn clothShown(i: Out) -> @location(0) vec4f {
-  let n = normalize(i.normal); let open = i.shape.z * i.uv.z;
+  let n = normalHere(i); let open = i.shape.z * i.uv.z;
   let r = fabricReady(FabricSurface(n, normalize(scene.eye.xyz - i.at), i.home, normalize(i.homeNormal), dpdx(i.at), dpdy(i.at), dpdx(i.home), dpdy(i.home),
     part.colour.rgb * textureSample(picture, grainSampler, i.uv.xy).rgb, part.colour.w, part.more.x, part.more.y, clamp(max(i.values.z, 0.8 * (i.values.y - 0.3)), 0, 1), open));
   let shown = shadowAt(i.at + r.s.normal * 0.003, i.clip.xy, 0.0024);
@@ -440,6 +447,8 @@ export async function createCharacter(device, options, given) {
       { binding: 4, visibility: F, texture: {} },
       { binding: 5, visibility: F, texture: { viewDimension: '3d' } },
       { binding: 6, visibility: F, texture: { viewDimension: '2d-array' } },
+      { binding: 7, visibility: F, texture: {} },
+      { binding: 8, visibility: V, buffer: { type: 'read-only-storage' } },
     ],
   });
   const partLayout = device.createBindGroupLayout({
@@ -448,25 +457,33 @@ export async function createCharacter(device, options, given) {
       { binding: 1, visibility: F, texture: {} },
     ],
   });
-  const group = device.createBindGroup({
-    layout: own,
-    entries: [
-      { buffer: buffers.look },
-      { buffer: buffers.bones },
-      grain.createView(),
-      device.createSampler({
-        magFilter: 'linear',
-        minFilter: 'linear',
-        mipmapFilter: 'linear',
-        maxAnisotropy: 2,
-        addressModeU: 'repeat',
-        addressModeV: 'repeat',
-      }),
-      tint.texture.createView(),
-      spread.createView(),
-      water.createView(),
-    ].map((resource, binding) => ({ binding, resource })),
+  const repeating = device.createSampler({
+    magFilter: 'linear',
+    minFilter: 'linear',
+    mipmapFilter: 'linear',
+    maxAnisotropy: 2,
+    addressModeU: 'repeat',
+    addressModeV: 'repeat',
   });
+  const groupWith = ({ picture, tense }) =>
+    device.createBindGroup({
+      layout: own,
+      entries: [
+        { buffer: buffers.look },
+        { buffer: buffers.bones },
+        grain.createView(),
+        repeating,
+        tint.texture.createView(),
+        spread.createView(),
+        water.createView(),
+        picture.createView(),
+        { buffer: tense },
+      ].map((resource, binding) => ({ binding, resource })),
+    });
+  const smooth = { picture: reliefTexture(device, { size: 1, data: new Int8Array(4) }), tense: filled(device, new Float32Array(1), U.STORAGE) };
+  let group = groupWith(smooth),
+    relief = null, // { picture, tense, pipes }, once there is one
+    pulls = false; // does it show?
   for (const p of parts)
     if (p.picture) {
       p.uniform = device.createBuffer({ size: 48, usage: U.UNIFORM | U.COPY_DST });
@@ -492,14 +509,20 @@ export async function createCharacter(device, options, given) {
   const [code, castModule] = await Promise.all([shader(device, characterCode, 'character'), shader(device, castCode, 'shadow of the character')]);
   const over = { color: { srcFactor: 'src-alpha', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'zero', dstFactor: 'one' } };
   // Skin behind hair is not seen, and its light is dear: so first the depth of all, then the colour where that depth is met again.
-  const pipeline = (entryPoint, groups, cullMode, vertex = 'body', deep = false) =>
+  const pipeline = (entryPoint, groups, cullMode, { vertex = 'body', deep = false, constants } = {}) =>
     device.createRenderPipelineAsync({
       label: deep ? 'depth' : entryPoint,
       layout: device.createPipelineLayout({ bindGroupLayouts: groups }),
-      vertex: { module: code, entryPoint: vertex, buffers: vertex === 'body' ? [AT, HOME, HANG, ...MORE, VALUES, UV, DENT] : [AT, HANG, MORE[0]] },
+      vertex: {
+        module: code,
+        entryPoint: vertex,
+        constants,
+        buffers: vertex === 'body' ? [AT, HOME, HANG, ...MORE, VALUES, UV, DENT] : [AT, HANG, MORE[0]],
+      },
       fragment: {
         module: code,
         entryPoint,
+        constants,
         targets: [{ format, ...(vertex === 'body' ? {} : { blend: over }), writeMask: deep ? 0 : GPUColorWrite.ALL }],
       },
       primitive: { cullMode },
@@ -510,9 +533,9 @@ export async function createCharacter(device, options, given) {
     pipeline('skinShown', [stage.layout, own, partLayout], 'back'),
     pipeline('eyeShown', [stage.layout, own], 'back'),
     pipeline('clothShown', [stage.layout, own, partLayout], 'none'),
-    pipeline('lies', [stage.layout, own], 'back', 'body', true),
-    pipeline('lies', [stage.layout, own], 'none', 'body', true),
-    pipeline('lashShown', [stage.layout, own, partLayout], 'none', 'lash'),
+    pipeline('lies', [stage.layout, own], 'back', { deep: true }),
+    pipeline('lies', [stage.layout, own], 'none', { deep: true }),
+    pipeline('lashShown', [stage.layout, own, partLayout], 'none', { vertex: 'lash' }),
     device.createRenderPipelineAsync({
       layout: device.createPipelineLayout({ bindGroupLayouts: [stage.castLayout, own] }),
       vertex: { module: castModule, entryPoint: 'shadowed', buffers: [{ ...AT, attributes: AT.attributes.slice(0, 1) }, HANG] },
@@ -521,6 +544,26 @@ export async function createCharacter(device, options, given) {
   ]);
   const pipes = { skin: skinPipe, eyes: eyePipe, fabric: clothPipe },
     drips = new Drips(device, options, stage);
+  // The picture is laid down at once, the pipelines that look it up take a moment: until then the character is drawn without it.
+  const takeRelief = (given) => {
+    const last = relief;
+    relief = null;
+    pulls = false;
+    if (given && mesh.uv?.length) {
+      const next = (relief = { picture: reliefTexture(device, given), tense: filled(device, new Float32Array(n), U.STORAGE), pipes: null }),
+        constants = { RELIEF: 1, MIRRORED: given.mirrored ? 1 : 0 };
+      Promise.all([
+        pipeline('skinShown', [stage.layout, own, partLayout], 'back', { constants }),
+        pipeline('clothShown', [stage.layout, own, partLayout], 'none', { constants }),
+      ]).then(
+        ([skin, fabric]) => (next.pipes = { ...pipes, skin, fabric }),
+        (error) => console.warn(`muscles are drawn without their relief: ${error.message}`),
+      );
+    }
+    group = groupWith(relief || smooth);
+    last?.picture.destroy();
+    last?.tense.destroy();
+  };
   let strands = null;
   if (hair) {
     const stops =
@@ -621,7 +664,16 @@ export async function createCharacter(device, options, given) {
     // runs: how much water runs over the skin there, 0 to 1: drops run by it alone, and what only clings stays in place as beads. null, or never named:
     // drops run wherever there is much sweat or water. drips: [{ at: a point, much: grams a second }], where drops fall off.
     // wind: metres per second, [x, y, z], for the hair
-    values(given) {
+    // relief: { size, data, mirrored }, see relief.js, once; null: none. It needs uv. tense: how much of it shows, a number or one for every point, 0 none,
+    // 1 all, and more is allowed; null: no muscle pulls, and then it costs nothing. These two alone leave everything else as it is, so tense may come for
+    // every picture.
+    values({ relief: carved, tense, ...given }) {
+      if (carved !== undefined) takeRelief(carved);
+      if (tense !== undefined) {
+        pulls = !!(tense && relief);
+        if (pulls) device.queue.writeBuffer(relief.tense, 0, tense.length ? Float32Array.from(tense) : new Float32Array(n).fill(tense));
+      }
+      if ((carved !== undefined || tense !== undefined) && !Object.keys(given).length) return;
       ['blood', 'sweat', 'wet', 'cold', 'runs'].forEach((name, k) => {
         const v = given[name] === null ? -1 : given[name];
         if (v === undefined) return;
@@ -709,8 +761,9 @@ export async function createCharacter(device, options, given) {
       }
       strands?.deepen(pass);
       pass.setBindGroup(1, group);
+      const shown = (pulls && relief.pipes) || pipes;
       for (const p of solid) {
-        pass.setPipeline(pipes[p.kind]);
+        pass.setPipeline(shown[p.kind]);
         if (p.group) pass.setBindGroup(2, p.group);
         pass.drawIndexed(p.count, 1, p.from);
       }
@@ -733,6 +786,7 @@ export async function createCharacter(device, options, given) {
       grain.destroy();
       spread.destroy();
       water.destroy();
+      for (const r of [smooth, relief]) for (const part of [r?.picture, r?.tense]) part?.destroy();
       for (const t of textures) if (t.own) t.texture.destroy();
       for (const b of Object.values(buffers)) b.destroy();
       for (const p of parts) for (const b of [p.uniform, ...(p.memory || [])]) b?.destroy();

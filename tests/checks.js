@@ -538,6 +538,71 @@ export async function run(print) {
     goose.fine > 3 * even.fine && goose.light > even.light && goose.redness < even.redness,
     `cold skin has bumps and is paler: from place to place light varies by ${f(100 * goose.fine, 1)} % against ${f(100 * even.fine, 1)} %, brightness ${f(goose.light)} against ${f(even.light)}`,
   );
+  // the relief of muscles that pull: a picture of which way the skin leans
+  for (const [name, kinds] of [['skin'], ['suit', { suit: 'fabric' }]]) {
+    const round = ball(0.03, name),
+      many = round.points.length / 3,
+      uv = Float32Array.from({ length: 2 * many }, (_, i) => 0.5 + round.points[3 * (i >> 1) + (i & 1)] / 0.06),
+      part = await kit.createCharacter(device, { ...OPTIONS, kinds }, { ...round, uv }),
+      seen = (high = 0.07) => picture([part], frameOf({ high, light: { to: [0, 0, 1] } })),
+      same = (a, b) => a.every((v, i) => v === b[i]),
+      side = (pixels, s) => measured(pixels, (x) => x * s > 0.2 && x * s < 0.6).light,
+      relief = (size, of) => ({ size, data: Int8Array.from({ length: 4 * size * size }, (_, i) => (i % 4 ? 0 : of((i >> 2) % size))) });
+    // the pipelines for it are made while it is drawn without
+    const pulled = async (tense) => {
+      part.values({ tense });
+      let now = await seen();
+      for (let k = 0; k < 100 && same(now, plain); k++) {
+        await new Promise((r) => setTimeout(r, 20));
+        now = await seen();
+      }
+      return now;
+    };
+    const plain = await seen(),
+      all = new Float32Array(many).fill(1);
+    part.values({ tense: all });
+    const without = await seen();
+    part.values({ relief: relief(4, () => 127) });
+    const loaded = await seen(),
+      leans = await pulled(all),
+      more = await pulled(all.map(() => 1.5)),
+      half = await pulled(all.map((_, i) => (round.points[3 * i] > 0 ? 1 : 0)));
+    part.values({ tense: null });
+    const loose = await seen();
+    check(
+      same(without, plain) && same(loaded, plain) && same(loose, plain),
+      `${name}: the picture is the same to the last bit without a relief, with one that has just come, and when no muscle pulls any more`,
+    );
+    const by = (pixels, s) => side(pixels, s) / side(plain, s);
+    check(
+      by(leans, 1) > 1.05 && by(leans, -1) < 0.9 && by(more, -1) < by(leans, -1) - 0.03 && by(half, 1) > 1.05 && Math.abs(by(half, -1) - 1) < 1e-3,
+      `${name} that leans to one side is ${f(by(leans, 1), 2)} and ${f(by(leans, -1), 2)} times as light on its two sides, ${f(by(more, 1), 2)} and ${f(by(more, -1), 2)} with half as much again, ${f(by(half, 1), 2)} and ${f(by(half, -1), 2)} when one side pulls`,
+    );
+    part.values({ relief: { ...relief(4, () => 127), mirrored: true } });
+    const mirrored = await pulled(1);
+    check(
+      Math.abs(by(mirrored, 1) - by(leans, 1)) < 0.02 && Math.abs(by(mirrored, -1) - by(leans, 1)) < 0.02,
+      `${name}: a picture for both sides of the body leans the other way on the other one (${f(by(mirrored, 1), 2)} and ${f(by(mirrored, -1), 2)})`,
+    );
+    // grooves far finer than a pixel even out, and tense for every picture writes nothing but itself
+    part.values({ tense: null });
+    const bare = await seen(0.5);
+    part.values({ relief: relief(512, (x) => (x & 1 ? 127 : -127)) });
+    await pulled(1);
+    const far = await seen(0.5),
+      off = far.reduce((most, v, i) => Math.max(most, Math.abs(v - bare[i])), 0);
+    const write = device.queue.writeBuffer;
+    let writes = 0;
+    device.queue.writeBuffer = (...given) => (writes++, write.apply(device.queue, given));
+    part.values({ tense: all });
+    part.values({ tense: null });
+    delete device.queue.writeBuffer;
+    check(
+      off < 0.01 && writes === 1,
+      `${name}: grooves too fine to see even out from afar (${f(off, 4)} at most), and telling who pulls writes ${writes} buffer`,
+    );
+    part.destroy();
+  }
   // half of the points wet
   const onlyLeft = Float32Array.from({ length: mesh.points.length / 3 }, (_, i) => (mesh.points[3 * i] < 0 ? 1 : 0)),
     split = await see({ blood: onlyLeft });

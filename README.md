@@ -41,6 +41,8 @@ character.values({ blood: 0.3, sweat: 0.7 });   // each a number, or one for eve
 character.values({ wet: 1, runs, drips });       // where water runs, and where it falls off, as NeuralBody gives them
 character.values({ wind: [2, 0, 0] });           // metres per second, for the hair
 character.values({ boxes, floor: 0 });           // sofa, bed and floor, for the hair to lie on
+character.values({ relief: flesh.relief });      // once: the grooves of muscles that pull, a picture that NeuralBody brings
+character.values({ tense });                     // how much of them shows, for every picture; null when no muscle pulls
 character.pose(matrices);                        // 12 numbers for each bone: rows of 3 x 4
 character.eyes({ closed: 0, blink: true });      // closed: 0 to 1; blink: now and then, by itself
 character.offset(points);                        // metres, added before the bones move the points
@@ -146,6 +148,7 @@ Hair was combed as it is in the file, and that is how it comes to rest. Four sec
 | `moisture.wgsl.js` | beads, running drops, film of water, goosebumps |
 | `water_table.js` | `waterTable(device)` lays beads and chance down in a small table; `moistureLooked` is `moisture.wgsl.js` with both read from there, which is much quicker |
 | `ovals.js` | the larger parts of a body as stretched balls that move with the bones; `freeWay` tells how freely light passes them |
+| `relief.js` | the grooves of muscles that pull: `leaning` turns the normal, `reliefTexture(device, { size, data })` lays their picture down |
 | `eye.wgsl.js`, `hair.wgsl.js`, `fabric.wgsl.js` | the same pattern: surface, ready, lit, around |
 | `hair_moves.wgsl.js` | six compute passes that move hair; `hair_moves.js` runs them |
 | `room.wgsl.js` | a camera, three lamps, soft shadows and light from everywhere; replace it by yours |
@@ -167,6 +170,7 @@ let colour = skinAround(ready) + skinLit(ready, Light(toLamp, lampColour, shown)
 | `wet` | 0 to 1 | a film of water that darkens the skin and hides its fine lines; drops from 0.5 |
 | `runs` | 0 to 1, or `null` | how much water runs over the skin at this moment. Drops run by it alone, and what only clings stays in place as small beads. `null`, or never given: drops run wherever there is much sweat or water |
 | `drips` | `[{ at, much }]` | the number of a point where drops fall off, and grams a second; the 24 wettest places count. They fall to `floor` |
+| `relief`, `tense` | `{ size, data, mirrored }`; 0 to 1 and more, or `null` | muscles that pull show under skin and tight cloth. `relief`, given once, is a square picture laid on by uv: four bytes a point, of which three say which way the skin leans along the axes of the file, 127 a slope of a half; `mirrored`: it holds one side of the body for both. `tense` is how much of it shows, and may come for every picture. Only light changes, not the outline |
 | `cold` | 0 to 1 | goosebumps, and less blood |
 | `curve`, `thick`, `open` | per metre, metres, 0 to 1 | how round the skin is, how much flesh lies behind it, how much of the room it sees |
 | `clear` | 0 to 1 | how much of what it mirrors is the room; the rest is other skin that stands in the way |
@@ -216,6 +220,7 @@ This opens a real Chrome without a window; to use one that is installed already:
 - never more light comes out than went in: skin sends back at most 74 % of a lamp's light, whether dry, oily, sweaty or wet
 - wet skin is darker, fuller in colour and shinier, flushed skin redder, pale skin lighter; beads, running drops and goosebumps are there; an ear glows red against the light
 - water runs only at the points where it is said to run, stands still in beads where it clings, and falls in drops from the places that are named; a little sweat is a faint shine, and beads come on the brow before the cheeks; beads from the table cover as much skin as worked out ones, and from afar, where none is drawn, skin stays as bright
+- the relief of muscles leans skin and cloth to the right side, the other way on the other half of the body, and evens out from afar; without one, and when no muscle pulls, the picture is the same to the last bit
 - values for single points, bones, offsets and a colour map do what they should; skin and cloth, drawn into one open pass, throw shadows on each other
 - lids cover the eyes of Alex, Sam and a face of numbers when they are closed, leave an open face as it was, and go along when the eyes look up or down; blinks and sleep take the time they should; a ray meets the closed lid in front of the eye; bones may come in another order
 - a character file is read with its picture, marks and hair, and with its shape file, but not with that of another; the shape files in this repo belong to the characters as they are now
@@ -232,6 +237,8 @@ Time for a million pixels of skin at tone 0.35, three lights, a shadow and 4 sam
 | 25 ms | 25 ms | 26 ms | 35 ms | 35 ms | 38 ms |
 
 Under the shower Alex without hair takes about a quarter to a third longer than dry, 1600 x 1112 on the same card at 1000 MHz: 18 ms and 13 for head and shoulders, 14 and 11 for the upper half, 8 and 7 for the whole body. Beads that become smaller than a pixel or two are not drawn any more. Their glitter is added to the light of the skin instead, so that it stays as bright from afar, within 2 %, and flickers less.
+
+The relief of muscles costs nothing while none pulls: Alex dry and without hair, on the same card in the same way, takes 12.9 ms for head and shoulders and 6.6 for the whole body, against 13.0 and 6.7 before there was one. While all of them pull it is 0.3 to 0.5 ms more.
 
 From the request for the file until Alex can be drawn it takes 2.9 s with a shape file and 4.3 s without, for Sam 0.9 and 1.7 s, on the same laptop beside other programs.
 
