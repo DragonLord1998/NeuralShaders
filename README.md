@@ -4,7 +4,7 @@ Character shading for WebGPU: skin, eyes, lips, nails, hair, sweat and wetness.
 
 Plain WGSL and ES modules: no build step, no dependencies. Use the pieces of shader code in your own pipelines, or the finished parts that draw a whole character.
 
-**What works now:** everything in the list below, tested in Chrome on an Intel laptop. We have not tried it on a phone or in Safari ourselves. Until 28 December 2026 Safari refused characters with hair ("color target pixel format ... is incompatible with shader output data type"); that is mended after reading the rules in WebKit, and `tests/safari.mjs` watches over it.
+**What works now:** everything in the list below, tested in Chrome on an Intel laptop. We have not tried it on a phone or in Safari ourselves. Until 28 December 2026 Safari refused characters with hair ("color target pixel format ... is incompatible with shader output data type"), and some versions (WebKit before its release branch 7625) left out the relief of muscles that pull. Both are mended after reading the rules in WebKit, and `tests/safari.mjs` watches over them.
 
 - [x] Skin from the lightest to the darkest, coloured by melanin and blood, with light that travels inside it, pores, oil, and redness that comes and goes
 - [x] Eyes with a clear front, a moist film and the shade of the lids, lips, nails, and lashes as fine lines

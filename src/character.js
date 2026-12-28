@@ -518,7 +518,7 @@ export async function createCharacter(device, options, given) {
       vertex: {
         module: code,
         entryPoint: vertex,
-        constants,
+        constants: constants && { RELIEF: constants.RELIEF }, // no MIRRORED: Safari refuses a constant that this stage does not use
         buffers: vertex === 'body' ? [AT, HOME, HANG, ...MORE, VALUES, UV, DENT] : [AT, HANG, MORE[0]],
       },
       fragment: {
