@@ -59,9 +59,11 @@ fn litAt(n: u32) -> mat2x3f { let g = glow[n]; let a = unpack2x16float(g.y); let
 // The depth is settled first, and the colour comes after it, only where a strand is seen.
 @fragment fn hairLies() {}
 // Its edges fade out: fewer and fewer of the samples of a pixel, others for each strand, so that strands which lie together close the gaps.
-@fragment fn hairFades(i: Out) -> @builtin(sample_mask) u32 {
+// The mask comes in a struct: Safari takes a bare number for a colour, finds that it does not fit the picture and makes no pipeline.
+struct Some { @builtin(sample_mask) samples: u32 }
+@fragment fn hairFades(i: Out) -> Some {
   let share = 1 - hairInfo.soft * smoothstep(0.35, 1.0, abs(i.side)); let some = 15u >> (4u - min(u32(share * 4 + fract(i.chance * 7)), 4u)); let turn = u32(i.chance * 4) & 3u;
-  return ((some << turn) | (some >> (4u - turn))) & 15u;
+  return Some(((some << turn) | (some >> (4u - turn))) & 15u);
 }
 `;
 // The light on the points of the strands, for litStrand.
