@@ -4,7 +4,7 @@ Character shading for WebGPU: skin, eyes, lips, nails, hair, sweat and wetness.
 
 **[Open the demo](https://dragonlord1998.github.io/NeuralShaders/)**. Skin, an ear against the light, an eye, lips, a finger, hair, and the whole of Alex and Sam, with a slider for everything that can be set. It runs in the browser and needs WebGPU: a current Chrome, Edge, Safari or Firefox; on an iPad or iPhone, system version 26 or later. Nothing is installed.
 
-[![Alex from near in the demo, with sliders for tone, blood, oil and pores of the skin](docs/demo.webp)](https://dragonlord1998.github.io/NeuralShaders/)
+[![Alex's face turns in the light: the skin flushes, sweat comes and goes, the eyes blink, the hair falls over the shoulders](docs/demo.gif)](https://dragonlord1998.github.io/NeuralShaders/)
 
 Plain WGSL and ES modules: no build step, no dependencies. Use the pieces of shader code in your own pipelines, or the finished parts that draw a whole character.
 
@@ -23,7 +23,7 @@ Everything in this list is tested in Chrome on an Intel laptop. We have not trie
 - [x] A small network that learned how light spreads in skin from a slow, exact calculation
 - [x] Fabric, dry and wet
 
-**Where it stands (28 December 2026):** works, online: skin, eyes, lips, nails, hair, sweat, wetness and fabric in WebGPU, now with prints, and with skin instead of the suit under clothes. Being tried: rounder outlines from near. What is done, in progress and next: [Roadmap.md](Roadmap.md).
+**Where it stands (29 December 2026):** works, online: skin, eyes, lips, nails, hair, sweat, wetness and fabric in WebGPU, now with prints, and with skin instead of the suit under clothes. Being tried: rounder outlines from near. What is done, in progress and next: [Roadmap.md](Roadmap.md).
 
 ## Planned
 

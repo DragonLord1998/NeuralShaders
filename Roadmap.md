@@ -1,6 +1,6 @@
 # Roadmap of NeuralShaders
 
-**Status on 28 December 2026:** works, online: skin, eyes, lips, nails, hair, sweat, wetness and fabric in WebGPU, now with prints, and with skin instead of the suit under clothes.
+**Status on 29 December 2026:** works, online: skin, eyes, lips, nails, hair, sweat, wetness and fabric in WebGPU, now with prints, and with skin instead of the suit under clothes.
 
 This list is brought up to date with every change that finishes something. "Done" means: tested, and online with that change.
 
