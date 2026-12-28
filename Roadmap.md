@@ -1,8 +1,8 @@
 # Roadmap of NeuralShaders
 
-**Status on 28 December 2026:** works, online: skin, eyes, lips, nails, hair, sweat, wetness and fabric in WebGPU.
+**Status on 28 December 2026:** works, online: skin, eyes, lips, nails, hair, sweat, wetness and fabric in WebGPU, now with prints, and with skin instead of the suit under clothes.
 
-This list is brought up to date whenever something of it goes online. "Done" means: tested and online.
+This list is brought up to date with every change that finishes something. "Done" means: tested, and online with that change.
 
 ## Done
 
@@ -13,16 +13,22 @@ This list is brought up to date whenever something of it goes online. "Done" mea
 - [x] Clothes with weave, silk and satin, dry and wet
 - [x] Muscles that show under skin and tight cloth
 - [x] Safari: characters with hair can be drawn (mended on 28 December 2026, and seen working by a visitor)
+- [x] Under clothes the suit gives way to skin, but for a zone that always stays covered; its colour and size can be chosen, but never smaller than the file says
+- [x] Fabric printed with stripes, flowers or leaves
+- [x] A soft edge between light and shade on muscles that pull
+- [x] Fine weave without rings from further away
 
 ## In progress
 
-- [ ] Under clothes the suit gives way to real skin, but for a zone that always stays covered (built, waits for the new character files)
-- [ ] Fabric printed with stripes, flowers or leaves (built)
-- [ ] A softer edge between light and shade on tensed muscles (built, being measured)
-- [ ] Fine weave without rings in the distance
+- [ ] No ragged shadow on the skin beside necklines and armholes, where clothes press it in (built, being tested)
+- [ ] No thin dark line at the outline of fabric (built, being tested)
+- [ ] Alex and Sam in outfits while they walk, sit and stretch, looked at from near
 
 ## Next
 
 - [ ] Tests on a real iPad and phone
+- [ ] Sweat and water that cost less, for phones
+- [ ] Nails for Sam, whose file does not mark them
+- [ ] Hair that lies on clothes
 
 What is known not to work well yet stands in the [README](README.md).

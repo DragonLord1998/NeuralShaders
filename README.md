@@ -17,7 +17,7 @@ Plain WGSL and ES modules: no build step, no dependencies. Use the pieces of sha
 - [x] A small network that learned how light spreads in skin from a slow, exact calculation
 - [x] Fabric, dry and wet
 
-**Where it stands (28 December 2026):** works, online: skin, eyes, lips, nails, hair, sweat, wetness and fabric in WebGPU. What is done, in progress and next: [Roadmap.md](Roadmap.md).
+**Where it stands (28 December 2026):** works, online: skin, eyes, lips, nails, hair, sweat, wetness and fabric in WebGPU, now with prints, and with skin instead of the suit under clothes. What is done, in progress and next: [Roadmap.md](Roadmap.md).
 
 ## See it
 
