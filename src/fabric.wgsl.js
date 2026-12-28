@@ -19,8 +19,8 @@ fn threadsOf(restNormal: vec3f) -> mat2x3f {
 }
 fn fabricReady(given: FabricSurface) -> FabricReady {
   var r: FabricReady; var s = given; if (dot(s.normal, s.toEye) < 0) { s.normal = -s.normal; s.restNormal = -s.restNormal; }
-  // a plain weave, as long as its threads are wider than a pixel
-  let foot = max(length(s.restX), length(s.restY)); let seen = 1 - smoothstep(0.25, 0.6, foot / s.thread);
+  // A plain weave, as long as each of its threads is several pixels wide. Its threads have sharp edges: at two or three pixels they already make slow rings.
+  let foot = max(length(s.restX), length(s.restY)); let seen = 1 - smoothstep(0.12, 0.3, foot / s.thread);
   let threads = threadsOf(s.restNormal); let u = threads[0]; let w = threads[1];
   let p = vec2f(dot(s.rest, u), dot(s.rest, w)) / s.thread; let i = floor(p); let f = p - i - 0.5; let over = (i32(i.x + i.y) & 1) == 0;
   let slope = select(vec2f(-1.6 * f.x, 0.5 * f.y), vec2f(0.5 * f.x, -1.6 * f.y), over) * seen * (1 - 0.6 * s.wet);
