@@ -776,6 +776,19 @@ export async function run(print) {
     );
     body.dents({ buffer: onCard, offset: 64, size: 4 * mesh.points.length });
     const fromCard = measured(await see({}));
+    // Pressed in by 4 mm in a round place that faces the lamp and the eye, as clothes do it: it must not lie in the shadow of the skin as it was.
+    {
+      const lamp = { light: { to: [0, 0, 1] } },
+        inside = (x, y) => Math.hypot(x, y) < 0.3,
+        before = (body.dents(null), measured(await see({}, { pores: 0 }, lamp), inside).light),
+        much = (x, y) => 0.004 * Math.min(1, Math.max(0, 3 - Math.hypot(x, y) / 0.008));
+      body.dents(mesh.points.map((_, i) => (i % 3 === 2 && mesh.points[i] > 0 ? -much(mesh.points[i - 2], mesh.points[i - 1]) : 0)));
+      const pressedIn = measured(await see({}, { pores: 0 }, lamp), inside).light;
+      check(
+        Math.abs(pressedIn / before - 1) < 0.05,
+        `skin that is pressed in throws no shadow on itself: ${f(pressedIn / before, 2)} times as light`,
+      );
+    }
     body.dents(null);
     check(
       dentedOut.n === swollen.n && fromCard.n === swollen.n && measured(await see({})).n === dryAll.n,

@@ -173,8 +173,9 @@ struct Lash { @builtin(position) clip: vec4f, @location(0) at: vec3f, @location(
 const castCode = /* wgsl */ `
 @group(0) @binding(0) var<uniform> light: mat4x4f;
 @group(1) @binding(1) var<storage, read> bones: array<vec4f>;
-@vertex fn shadowed(@location(0) at: vec3f, @location(4) k: vec4u, @location(5) w: vec4f) -> @builtin(position) vec4f {
-  let p = vec4f(at, 1); var o = vec3f(0);
+// with the dents: skin that is pressed in would else lie in the shadow of where it was
+@vertex fn shadowed(@location(0) at: vec3f, @location(4) k: vec4u, @location(5) w: vec4f, @location(10) dent: vec3f) -> @builtin(position) vec4f {
+  let p = vec4f(at + dent, 1); var o = vec3f(0);
   for (var i = 0u; i < 4u; i++) { let j = 3u * k[i]; o += w[i] * vec3f(dot(bones[j], p), dot(bones[j + 1u], p), dot(bones[j + 2u], p)); }
   return light * vec4f(o, 1);
 }`;
@@ -593,7 +594,7 @@ export async function createCharacter(device, options, given) {
     pipeline('lashShown', [stage.layout, own, partLayout], 'none', { vertex: 'lash' }),
     device.createRenderPipelineAsync({
       layout: device.createPipelineLayout({ bindGroupLayouts: [stage.castLayout, own] }),
-      vertex: { module: castModule, entryPoint: 'shadowed', buffers: [{ ...AT, attributes: AT.attributes.slice(0, 1) }, HANG] },
+      vertex: { module: castModule, entryPoint: 'shadowed', buffers: [{ ...AT, attributes: AT.attributes.slice(0, 1) }, HANG, DENT] },
       depthStencil: { format: DEPTH, depthWriteEnabled: true, depthCompare: 'less', depthBias: 2, depthBiasSlopeScale: 2 },
     }),
   ]);
@@ -850,6 +851,7 @@ export async function createCharacter(device, options, given) {
       pass.setBindGroup(1, group);
       pass.setVertexBuffer(0, buffers.at);
       pass.setVertexBuffer(1, buffers.hang);
+      pass.setVertexBuffer(2, pressed.buffer, pressed.offset ?? 0, pressed.size);
       pass.setIndexBuffer(buffers.faces, 'uint32');
       for (const p of solid) pass.drawIndexed(p.count, 1, p.from);
       if (matrix.hair !== false) strands?.cast(pass, matrix);
