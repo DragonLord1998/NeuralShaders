@@ -234,7 +234,7 @@ This opens a real Chrome without a window; to use one that is installed already:
 - wet skin is darker, fuller in colour and shinier, flushed skin redder, pale skin lighter; beads, running drops and goosebumps are there; an ear glows red against the light
 - water runs only at the points where it is said to run, stands still in beads where it clings, and falls in drops from the places that are named; a little sweat is a faint shine, and beads come on the brow before the cheeks; beads from the table cover as much skin as worked out ones, and from afar, where none is drawn, skin stays as bright
 - wet cloth is darker and fuller in colour, with a broad, soft shine that its threads break up near by; small bright drops stand only on cloth that holds no more water
-- the relief of muscles leans skin and cloth to the right side, the other way on the other half of the body, and evens out from afar; without one, and when no muscle pulls, the picture is the same to the last bit
+- the relief of muscles leans skin and cloth to the right side, the other way on the other half of the body, and evens out from afar; where the body turns away from the lamp its slopes get no light either, so the edge of the shade stays soft; without one, and when no muscle pulls, the picture is the same to the last bit
 - a suit gives way only where its file allows it, to the last bit, wet or dry and at every setting; there it looks as if there had never been a suit; switched off, the picture is the same to the last bit and nothing is made for it
 - values for single points, bones, offsets and a colour map do what they should; skin and cloth, drawn into one open pass, throw shadows on each other
 - lids cover the eyes of Alex, Sam and a face of numbers when they are closed, leave an open face as it was, and go along when the eyes look up or down; blinks and sleep take the time they should; a ray meets the closed lid in front of the eye; bones may come in another order
@@ -253,7 +253,7 @@ Time for a million pixels of skin at tone 0.35, three lights, a shadow and 4 sam
 
 Under the shower Alex without hair takes about a quarter to a third longer than dry, 1600 x 1112 on the same card at 1000 MHz: 18 ms and 13 for head and shoulders, 14 and 11 for the upper half, 8 and 7 for the whole body. Beads that become smaller than a pixel or two are not drawn any more. Their glitter is added to the light of the skin instead, so that it stays as bright from afar, within 2 %, and flickers less.
 
-The relief of muscles costs nothing while none pulls: Alex dry and without hair, on the same card in the same way, takes 12.9 ms for head and shoulders and 6.6 for the whole body, against 13.0 and 6.7 before there was one. While all of them pull it is 0.3 to 0.5 ms more.
+The relief of muscles costs nothing while none pulls: Alex dry and without hair, on the same card in the same way, takes 12.9 ms for head and shoulders and 6.6 for the whole body, against 13.0 and 6.7 before there was one. While all of them pull it is 0.3 to 0.6 ms more.
 
 From the request for the file until Alex can be drawn it takes 2.9 s with a shape file and 4.3 s without, for Sam 0.9 and 1.7 s, on the same laptop beside other programs.
 

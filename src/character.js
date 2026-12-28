@@ -90,17 +90,19 @@ fn carried(m: Rows, p: vec4f) -> vec3f { return vec3f(dot(m.a, p), dot(m.b, p), 
   return Out(scene.view * vec4f(p, 1), p, carried(m, vec4f(i.normal, 0)), i.home, i.homeNormal, shape, marks, i.values, -m.b.xyz,
     vec3f(m.a.x, m.b.x, m.c.x), vec3f(m.a.y, m.b.y, m.c.y), vec3f(m.a.z, m.b.z, m.c.z), i.uv, i.flow, open, vec2f(pull, i.shape.z));
 }
-fn normalHere(i: Out) -> vec3f { return leaning(i.normal, i.x, i.y, i.z, i.home.x, i.uv.xy, i.more.x); }
 
 fn sunLight(shown: f32) -> Light { return Light(scene.sun.xyz, scene.sunColour.rgb, shown); }
+fn sunLightOver(spot: Spot, shown: f32) -> Light { return Light(spot.sun, scene.sunColour.rgb, shown); }
 fn fillLight(open: f32) -> Light { return Light(scene.fill.xyz, scene.fillColour.rgb, open); }
 fn backLight(open: f32) -> Light { return Light(scene.back.xyz, scene.backColour.rgb, open); }
 
 @fragment fn lies() {}   // only depth
 // What needs the pixels beside this one, so it is asked for before anything depends on the place.
-struct Spot { n: vec3f, atX: vec3f, atY: vec3f, restX: vec3f, restY: vec3f, tint: vec3f }
+// plain: the normal without the relief of muscles, sun: the way to it, see relief.js
+struct Spot { n: vec3f, plain: vec3f, sun: vec3f, atX: vec3f, atY: vec3f, restX: vec3f, restY: vec3f, tint: vec3f }
 fn spotAt(i: Out) -> Spot {
-  return Spot(normalHere(i), dpdx(i.at), dpdy(i.at), dpdx(i.home), dpdy(i.home), 2 * textureSample(tintMap, grainSampler, i.uv.xy).rgb);
+  let plain = normalize(i.normal); let n = leaning(i.normal, i.x, i.y, i.z, i.home.x, i.uv.xy, i.more.x);
+  return Spot(n, plain, sunOver(plain, n, i.more.x), dpdx(i.at), dpdy(i.at), dpdx(i.home), dpdy(i.home), 2 * textureSample(tintMap, grainSampler, i.uv.xy).rgb);
 }
 // colour: what a picture makes of the skin, painted: how much it is one; marks: lip, nail, moist, up the nail; shape: roundness, thickness, openness, how densely hair grows
 fn skinThere(i: Out, spot: Spot, colour: vec3f, painted: f32, marks: vec4f, shape: vec4f) -> vec3f {
@@ -112,8 +114,8 @@ fn skinThere(i: Out, spot: Spot, colour: vec3f, painted: f32, marks: vec4f, shap
   s.tint *= mix(vec3f(1), look.scalp.rgb, shape.w); s.oil *= 1 - shape.w;
   s.blood = i.values.x; s.sweat = clamp(i.values.y, 0, 1); s.wet = clamp(i.values.z, 0, 1); s.cold = clamp(i.values.w, 0, 1); s.flow = i.flow; s.gathers = i.uv.w; s.clear = i.free.y;
   let r = skinReady(s);
-  let sun = shadowInSkin(i.at, spot.n, s.thick, i.clip.xy); let open = s.open * s.shade; let soft = skinWarm(s.open) * s.shade;
-  return skinAround(r) + skinLitBy(r, sunLight(sun.g), sun) + skinLitBy(r, fillLight(open), soft) + skinLitBy(r, backLight(open * i.free.x), soft * i.free.x);
+  let sun = shadowInSkin(i.at, spot.plain, s.thick, i.clip.xy); let open = s.open * s.shade; let soft = skinWarm(s.open) * s.shade;
+  return skinAround(r) + skinLitBy(r, sunLightOver(spot, sun.g), sun) + skinLitBy(r, fillLight(open), soft) + skinLitBy(r, backLight(open * i.free.x), soft * i.free.x);
 }
 @fragment fn skinShown(i: Out) -> @location(0) vec4f {
   let spot = spotAt(i); let colour = textureSample(picture, grainSampler, i.uv.xy).rgb * part.paint.rgb;
@@ -132,7 +134,7 @@ fn skinThere(i: Out, spot: Spot, colour: vec3f, painted: f32, marks: vec4f, shap
 fn clothThere(i: Out, spot: Spot, colour: vec3f, open: f32) -> vec3f {
   let r = fabricReady(FabricSurface(spot.n, normalize(scene.eye.xyz - i.at), i.home, normalize(i.homeNormal), spot.atX, spot.atY, spot.restX, spot.restY,
     colour, part.colour.w, part.more.x, part.more.y, clamp(max(i.values.z, 0.8 * (i.values.y - 0.3)), 0, 1), open));
-  let drops = dropsShine(r.s, scene.sun.xyz); let sun = sunLight(shadowAt(i.at + r.s.normal * 0.003, i.clip.xy, 0.0024));
+  let drops = dropsShine(r.s, scene.sun.xyz); let sun = sunLightOver(spot, shadowAt(i.at + r.s.normal * 0.003, i.clip.xy, 0.0024));
   let seen = fabricAround(r) + fabricLit(r, sun) + fabricLit(r, fillLight(open)) + fabricLit(r, backLight(open * i.free.x));
   return seen + max(drops, 0) * sun.colour * sun.shown;
 }

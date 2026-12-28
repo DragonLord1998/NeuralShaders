@@ -602,6 +602,22 @@ export async function run(print) {
       Math.abs(by(mirrored, 1) - by(leans, 1)) < 0.02 && Math.abs(by(mirrored, -1) - by(leans, 1)) < 0.02,
       `${name}: a picture for both sides of the body leans the other way on the other one (${f(by(mirrored, 1), 2)} and ${f(by(mirrored, -1), 2)})`,
     );
+    // Everything leans towards a lamp at the side. Beyond the place where the plain surface turns away it must not be lit for that, or the shade ends in a hard line.
+    {
+      const lamp = { light: { to: [-1, 0, 0], around: [0, 0, 0] } },
+        lit = (pixels, from, to) => measured(pixels, (x) => x > from && x < to).light,
+        across = async () => picture([part], { ...frameOf({ high: 0.07, ...lamp }) });
+      part.values({ relief: relief(4, () => 127), tense: all });
+      await pulled(all);
+      const leant = await across();
+      part.values({ tense: null });
+      const flat = await across(),
+        [beyond, near] = [[0.06, 0.24], [-0.35, -0.2]].map(([from, to]) => [lit(leant, from, to), lit(flat, from, to), lit(flat, -0.95, -0.7)]); // prettier-ignore
+      check(
+        beyond[0] - beyond[1] < 0.02 * beyond[2] && near[0] > 1.1 * near[1],
+        `${name}: a slope towards the lamp is lighter near the edge of the shade (${f(near[0] / near[1], 2)} times), and as dark as without a relief beyond it: ${f((100 * beyond[0]) / beyond[2], 1)} % of full light against ${f((100 * beyond[1]) / beyond[2], 1)} %`,
+      );
+    }
     // grooves far finer than a pixel even out, and tense for every picture writes nothing but itself
     part.values({ tense: null });
     const bare = await seen(0.5);
