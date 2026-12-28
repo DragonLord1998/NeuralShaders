@@ -5,7 +5,7 @@
 //   character.eyes({ blink: true });    // or closed: 0 to 1
 //   character.prepare(encoder, frame);  // before the picture: its shadow map
 //   character.draw(pass, frame);        // into a pass that is open already
-import { DEPTH, Stage, colourOf, filled, hexOf, linear, sceneCode, shader } from './stage.js';
+import { DEPTH, Stage, colourOf, filled, hexOf, linear, pixelOf, sceneCode, shader } from './stage.js';
 import { skinColour, skinColourOf } from './skin_colour.wgsl.js';
 import { lightSpreadLooked, spreadTable } from './spread_table.js';
 import { moisture } from './moisture.wgsl.js';
@@ -23,6 +23,7 @@ import { stopsOf } from './hair_moves.js';
 import { thicknessOf } from './hair_shape.js';
 import { sweatPlaces } from './sweat_places.js';
 import { Drips } from './drips.js';
+import { OVALS, freeWay, moveOvals, ovalsOf } from './ovals.js';
 
 export const characterCode =
   sceneCode +
@@ -30,7 +31,8 @@ export const characterCode =
   lightSpreadLooked +
   moisture +
   /* wgsl */ `
-struct Look { skin: vec4f, iris: vec4f, eyes: vec4f, scalp: vec4f }   // tone, oil, pores, learned; colour, pupil; veins, tears; what hair leaves of the colour of the skin it grows from
+// tone, oil, pores, learned; colour, pupil; veins, tears; what hair leaves of the colour of the skin it grows from; the parts of the body, see ovals.js
+struct Look { skin: vec4f, iris: vec4f, eyes: vec4f, scalp: vec4f, ovals: array<vec4f, ${4 * OVALS}> }
 struct Part { colour: vec4f, more: vec4f, paint: vec4f }   // of fabric: colour, roughness; fuzz, metres between threads. paint: what the picture is multiplied with; 1 if there is one
 @group(1) @binding(0) var<uniform> look: Look;
 @group(1) @binding(1) var<storage, read> bones: array<vec4f>;   // three rows for each
@@ -45,6 +47,7 @@ struct Part { colour: vec4f, more: vec4f, paint: vec4f }   // of fabric: colour,
   eye +
   fabric +
   hairShades +
+  freeWay +
   /* wgsl */ `
 struct In {
   @location(0) at: vec3f, @location(1) normal: vec3f, @location(2) home: vec3f, @location(3) homeNormal: vec3f, @location(4) k: vec4u, @location(5) w: vec4f,
@@ -57,6 +60,7 @@ struct Out {
   @location(8) x: vec3f, @location(9) y: vec3f, @location(10) z: vec3f,   // the turn of an eye, by columns
   @location(11) uv: vec4f,   // z: how much of the light of the room comes through the hair, w: how easily sweat gathers to beads
   @location(12) flow: f32,   // of water over the skin; below 0: not known
+  @location(13) free: vec2f,   // how much of the lamp behind, and of what the skin mirrors here, comes past the other parts of the body
 }
 struct Rows { a: vec4f, b: vec4f, c: vec4f }
 fn follow(k: vec4u, w: vec4f) -> Rows {
@@ -67,8 +71,9 @@ fn follow(k: vec4u, w: vec4f) -> Rows {
 fn carried(m: Rows, p: vec4f) -> vec3f { return vec3f(dot(m.a, p), dot(m.b, p), dot(m.c, p)); }
 @vertex fn body(i: In) -> Out {
   let m = follow(i.k, i.w); let p = carried(m, vec4f(i.at + i.dent, 1));
+  let open = freeWays(p, normalize(carried(m, vec4f(i.normal, 0))), i.k, i.w);
   return Out(scene.view * vec4f(p, 1), p, carried(m, vec4f(i.normal, 0)), i.home, i.homeNormal, i.shape, i.marks, i.values, -m.b.xyz,
-    vec3f(m.a.x, m.b.x, m.c.x), vec3f(m.a.y, m.b.y, m.c.y), vec3f(m.a.z, m.b.z, m.c.z), i.uv, i.flow);
+    vec3f(m.a.x, m.b.x, m.c.x), vec3f(m.a.y, m.b.y, m.c.y), vec3f(m.a.z, m.b.z, m.c.z), i.uv, i.flow, open);
 }
 
 fn sunLight(shown: f32) -> Light { return Light(scene.sun.xyz, scene.sunColour.rgb, shown); }
@@ -84,10 +89,10 @@ fn backLight(open: f32) -> Light { return Light(scene.back.xyz, scene.backColour
   s.melanin = look.skin.x; s.oil = look.skin.y; s.pores = look.skin.z; s.learned = look.skin.w; s.time = scene.eye.w;
   s.tint = 2 * textureSample(tintMap, grainSampler, i.uv.xy).rgb * textureSample(picture, grainSampler, i.uv.xy).rgb * part.paint.rgb; s.painted = part.paint.w;
   s.tint *= mix(vec3f(1), look.scalp.rgb, i.shape.w); s.oil *= 1 - i.shape.w;   // i.shape.w: how densely hair grows here
-  s.blood = i.values.x; s.sweat = clamp(i.values.y, 0, 1); s.wet = clamp(i.values.z, 0, 1); s.cold = clamp(i.values.w, 0, 1); s.flow = i.flow; s.gathers = i.uv.w;
+  s.blood = i.values.x; s.sweat = clamp(i.values.y, 0, 1); s.wet = clamp(i.values.z, 0, 1); s.cold = clamp(i.values.w, 0, 1); s.flow = i.flow; s.gathers = i.uv.w; s.clear = i.free.y;
   let r = skinReady(s);
   let sun = shadowInSkin(i.at, n, s.thick, i.clip.xy); let open = s.open * s.shade; let soft = skinWarm(s.open) * s.shade;
-  let c = skinAround(r) + skinLitBy(r, sunLight(sun.g), sun) + skinLitBy(r, fillLight(open), soft) + skinLitBy(r, backLight(open), soft);
+  let c = skinAround(r) + skinLitBy(r, sunLight(sun.g), sun) + skinLitBy(r, fillLight(open), soft) + skinLitBy(r, backLight(open * i.free.x), soft * i.free.x);
   return vec4f(finish(c), 1);
 }
 
@@ -105,7 +110,7 @@ fn backLight(open: f32) -> Light { return Light(scene.back.xyz, scene.backColour
   let r = fabricReady(FabricSurface(n, normalize(scene.eye.xyz - i.at), i.home, normalize(i.homeNormal), dpdx(i.at), dpdy(i.at), dpdx(i.home), dpdy(i.home),
     part.colour.rgb * textureSample(picture, grainSampler, i.uv.xy).rgb, part.colour.w, part.more.x, part.more.y, clamp(max(i.values.z, 0.8 * (i.values.y - 0.3)), 0, 1), open));
   let shown = shadowAt(i.at + r.s.normal * 0.003, i.clip.xy, 0.0024);
-  return vec4f(finish(fabricAround(r) + fabricLit(r, sunLight(shown)) + fabricLit(r, fillLight(open)) + fabricLit(r, backLight(open))), 1);
+  return vec4f(finish(fabricAround(r) + fabricLit(r, sunLight(shown)) + fabricLit(r, fillLight(open)) + fabricLit(r, backLight(open * i.free.x))), 1);
 }
 
 // Lashes: lines with a thickness, see lashes.js. Finer than a pixel they are drawn a pixel wide and let through what is behind them.
@@ -400,6 +405,8 @@ export async function createCharacter(device, options, given) {
   const skeleton = new Float32Array(12 * Math.max(bonesUsed, mesh.joints?.length || 0)),
     told = lids ? lids.first : skeleton.length / 12; // so many come from pose()
   for (let i = 0; i < skeleton.length; i += 12) skeleton[i] = skeleton[i + 5] = skeleton[i + 10] = 1;
+  const ovals = ovalsOf({ points: home, faces, parts: solid.filter((p) => p.kind !== 'eyes') }, hang, told),
+    ovalsNow = new Float32Array(16 * OVALS);
   let from = null, // for each bone of the file, which one of those that pose() is given; null: the same
     closed = 0;
   const plain = skinColourOf(look.tone, 0).map((v) => 1 / v);
@@ -418,13 +425,13 @@ export async function createCharacter(device, options, given) {
     dents: filled(device, new Float32Array(3 * n), U.VERTEX),
     faces: filled(device, faces, U.INDEX),
     bones: filled(device, skeleton, U.STORAGE),
-    look: device.createBuffer({ size: 64, usage: U.UNIFORM | U.COPY_DST }),
+    look: device.createBuffer({ size: 64 + 4 * ovalsNow.length, usage: U.UNIFORM | U.COPY_DST }),
   };
   const grain = skinTileTexture(device),
     spread = await spreadTable(device);
   const own = device.createBindGroupLayout({
     entries: [
-      { binding: 0, visibility: F, buffer: {} },
+      { binding: 0, visibility: V | F, buffer: {} },
       { binding: 1, visibility: V, buffer: { type: 'read-only-storage' } },
       { binding: 2, visibility: F, texture: {} },
       { binding: 3, visibility: F, sampler: {} },
@@ -668,6 +675,7 @@ export async function createCharacter(device, options, given) {
       drips.step(Math.min(frame.dt || 0, 0.1), (i) =>
         pointsOf((offBy ? moved : home).subarray(3 * i, 3 * i + 3), hang.subarray(8 * i, 8 * i + 8), skeleton),
       );
+      device.queue.writeBuffer(buffers.look, 64, moveOvals(ovals, skeleton, { eye: frame.eye, pixel: pixelOf(frame) }, ovalsNow));
       stage.prepare(encoder, frame, middle, size, character.cast);
       strands?.light(encoder, frame);
     },

@@ -737,6 +737,41 @@ export async function run(print) {
   check(full.mean[0] < lit.true.mean[0], `and lets less through when it is full of blood: ${f(full.mean[0])}`);
   sheet.destroy();
 
+  // the lamp behind somebody does not shine through another part of the body: a ball in front of a larger one that hides it on the left
+  {
+    const [front, back] = [ball(0.02), ball(0.05)],
+      n = front.points.length / 3,
+      m = back.points.length / 3;
+    front.points.forEach((v, i) => (front.points[i] = v + [0, 0, 0.08][i % 3]));
+    back.points.forEach((v, i) => (back.points[i] = v + [-0.065, 0, 0][i % 3]));
+    const pair = await kit.createCharacter(device, OPTIONS, {
+        points: Float32Array.of(...front.points, ...back.points),
+        faces: Uint32Array.from([...front.faces, ...Array.from(back.faces, (i) => i + n)]),
+        bones: Uint16Array.from({ length: 4 * (n + m) }, (_, i) => (i < 4 * n ? 1 : 0)),
+        weights: Float32Array.from({ length: 4 * (n + m) }, (_, i) => (i % 4 ? 0 : 1)),
+        joints: ['back', 'front'],
+      }),
+      still = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0],
+      lamp = { colour: [0, 0, 0], around: [0, 0, 0], back: { to: [0, 0, -1], colour: [1, 1, 1] } },
+      rims = async (matrices, light = lamp) => {
+        pair.pose(Float32Array.from(matrices));
+        const seen = await picture([pair], frameOf({ high: 0.05, light }));
+        const rim = (x, y) => Math.hypot(x, y) > 0.83 && Math.hypot(x, y) < 0.865 && Math.abs(y) < 0.3; // the front ball ends at 0.87
+        return [-1, 1].map((side) => measured(seen, (x, y) => x * side > 0 && rim(x, y)).light);
+      };
+    const [hidden, open] = await rims([...still, ...still]);
+    // without the ball behind it both sides are the same: it has gone away with its bone
+    const [left, right] = await rims([...still.map((v, i) => (i === 3 ? -1 : v)), ...still]);
+    check(
+      open > 0.05 && hidden < 0.1 * open && Math.abs(left / right - 1) < 0.25 && right > 0.8 * open,
+      `the lamp behind lights the edge of a ball, ${f(open, 2)}, but not where a larger one stands behind it: ${f(hidden, 3)}; when that has gone ${f(left, 2)} and ${f(right, 2)}`,
+    );
+    const [, dark] = await rims([...still, ...still], { ...lamp, back: { ...lamp.back, colour: [0, 0, 0] }, around: [0.3, 0.3, 0.3] });
+    const [, usual] = await rims([...still, ...still], { ...lamp, around: [0.3, 0.3, 0.3] });
+    check(usual > 1.7 * dark, `and a lamp that is dark is not mirrored either: ${f(dark, 2)} against ${f(usual, 2)}`);
+    pair.destroy();
+  }
+
   // 6. nails, eyes, hair, fabric
   const tip = await kit.createCharacter(device, OPTIONS, finger());
   tip.look({ tone: 0.35 });

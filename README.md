@@ -64,7 +64,7 @@ Each part looks like what its fabric is called: `cotton`, `denim`, `wool`, `leat
 
 It and `createHair` offer the same `prepare`, `draw` and `destroy`. `frame = { time, dt, view, eye, width, height, light, casters }` is described in [how the parts fit together](https://github.com/DragonLord1998/NeuralStudio/blob/main/docs/how-the-parts-fit.md). Additions to it:
 
-- `light.to` is a direction towards the lamp. A `colour` of 1 makes a white, matt surface that faces the lamp look 1. `light.fill` and `light.back`, each `{ to, colour }`, replace the two weak lamps that otherwise go along with the camera.
+- `light.to` is a direction towards the lamp. A `colour` of 1 makes a white, matt surface that faces the lamp look 1. `light.fill` and `light.back`, each `{ to, colour }`, replace the two weak lamps that otherwise go along with the camera. These two have no shadow map. The one behind is held back where a larger part of the body stands in its way, so that close up it does not shine through the neck on the edge of the jaw; the one in front is not.
 - `casters` are called as `(pass, { matrix })`; `matrix`, 16 numbers, leads from the room to the shadow map (`depth32float`, one sample). Every part has such a function, `part.cast`, to be put into the list for the others. It fits into the list of NeuralHome as it is. (What is handed over is still the 16 numbers themselves as well, for casters written as `(pass, matrix)`; that will go.) A character leaves its hair out with `part.cast(pass, { matrix, hair: false })`: 0.5 ms instead of 1.35 for the shape of Alex on the graphics chip of a laptop, for a shadow map that only feet, hands and seat matter in.
 - If `format` is a float format, colours stay linear and are left to you to make ready for the screen. Else they are finished.
 - How round, thick and open the skin is at each point is worked out at the start, which takes 1 to 2 s for Alex on a slow laptop. A shape file has it ready, see [below](#a-quicker-start).
@@ -144,6 +144,7 @@ Hair was combed as it is in the file, and that is how it comes to rest. Four sec
 | `light_spread.wgsl.js` | `spreadLearned` (the network) and `spreadCheap` |
 | `spread_table.js` | `spreadTable(device)` works the network out once and lays it down in a small table; `lightSpreadLooked` is `light_spread.wgsl.js` with `spreadLearned` read from there |
 | `moisture.wgsl.js` | beads, running drops, film of water, goosebumps |
+| `ovals.js` | the larger parts of a body as stretched balls that move with the bones; `freeWay` tells how freely light passes them |
 | `eye.wgsl.js`, `hair.wgsl.js`, `fabric.wgsl.js` | the same pattern: surface, ready, lit, around |
 | `hair_moves.wgsl.js` | six compute passes that move hair; `hair_moves.js` runs them |
 | `room.wgsl.js` | a camera, three lamps, soft shadows and light from everywhere; replace it by yours |
@@ -167,6 +168,7 @@ let colour = skinAround(ready) + skinLit(ready, Light(toLamp, lampColour, shown)
 | `drips` | `[{ at, much }]` | the number of a point where drops fall off, and grams a second; the 24 wettest places count. They fall to `floor` |
 | `cold` | 0 to 1 | goosebumps, and less blood |
 | `curve`, `thick`, `open` | per metre, metres, 0 to 1 | how round the skin is, how much flesh lies behind it, how much of the room it sees |
+| `clear` | 0 to 1 | how much of what it mirrors is the room; the rest is other skin that stands in the way |
 
 No maps are needed: pores, lines and blotches come from a small tile that is made from numbers when the page starts, drops and goosebumps are worked out in the shader. A picture in the file is used if there is one. A colour map of your own on top of it, for freckles or make-up, goes into `options.tint` of `createCharacter`, or into `tint` of the surface.
 

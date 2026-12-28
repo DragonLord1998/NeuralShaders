@@ -24,11 +24,12 @@ struct SkinSurface {
   shade: f32,      // how much of the light of the room comes through hair or whatever else is no skin, 0 to 1
   flow: f32,       // how much water runs over it, 0 to 1; below 0: not known, then drops run where there is much sweat or water
   gathers: f32,    // how easily sweat gathers to beads, 0 to 1: 1 on brow and nose
+  clear: f32,      // 0: where it mirrors the room, another part of the body stands in the way, 1: nothing does
 }
 // Dry, resting skin of a middle tone, to be changed from there.
 fn skinAt(at: vec3f, normal: vec3f, toEye: vec3f, rest: vec3f, restNormal: vec3f) -> SkinSurface {
   return SkinSurface(at, normal, toEye, rest, restNormal, vec3f(0, -1, 0), vec3f(0), vec3f(0), vec3f(0), vec3f(0),
-    0, 0.1, 1, 0.35, 0, 0.35, 0, 0, 0, 1, 0, 0, 0, 0, vec3f(1), 0, 1, 0, 1, -1, 1);
+    0, 0.1, 1, 0.35, 0, 0.35, 0, 0, 0, 1, 0, 0, 0, 0, vec3f(1), 0, 1, 0, 1, -1, 1, 1);
 }
 
 struct SkinReady {
@@ -136,8 +137,10 @@ fn skinAround(r: SkinReady) -> vec3f {
   // What is shaded by skin is lit by skin: warm, not grey. What is shaded by hair is only darker.
   var colour = r.base * aroundSoft(r.green) * pow(vec3f(s.open), vec3f(0.72, 1.12, 1.25)) * s.shade * (1 - glance);
   let open = s.open * s.shade; let hidden = clamp(pow(nv + open, exp2(-16 * r.rough - 1)) - 1 + open, 0, 1);
-  colour += r.shine * (1 - r.film.cover) * mirrored(nv, r.rough, r.f0) * aroundMirror(reflect(-s.toEye, r.fine), r.rough) * hidden;
-  colour += r.film.cover * mirrored(nv, r.film.rough, r.film.f0) * aroundMirror(reflect(-s.toEye, r.wetNormal), r.film.rough) * hidden;
+  // Where another part of the body stands in the way, skin is what is mirrored.
+  let skin = 0.8 * r.base * aroundSoft(s.normal);
+  colour += r.shine * (1 - r.film.cover) * mirrored(nv, r.rough, r.f0) * mix(skin, aroundMirror(reflect(-s.toEye, r.fine), r.rough), s.clear) * hidden;
+  colour += r.film.cover * mirrored(nv, r.film.rough, r.film.f0) * mix(skin, aroundMirror(reflect(-s.toEye, r.wetNormal), r.film.rough), s.clear) * hidden;
   return colour;
 }
 `;

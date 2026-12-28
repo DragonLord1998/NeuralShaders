@@ -23,10 +23,11 @@ fn lampIn(r: vec3f, to: vec3f, wide: f32, soft: f32) -> f32 { return smoothstep(
 fn aroundMirror(r: vec3f, rough: f32) -> vec3f {
   let soft = 0.05 + rough * 1.1; let less = 1 / (1 + 3 * rough);
   let up = smoothstep(-0.6 - rough, 0.7 + rough, r.y);
+  // the two weak lamps in their own colour: as bright as they light what is matt
   return scene.around.rgb * (mix(vec3f(0.55, 0.49, 0.45), vec3f(0.95, 1.02, 1.08), up)
-    + (lampIn(r, normalize(vec3f(0, 1, 0) + scene.sun.xyz * 0.3), 0.55, soft) * vec3f(3.0, 3.05, 3.1)
-     + lampIn(r, scene.fill.xyz, 0.38, soft) * vec3f(2.2, 2.6, 3.0)
-     + lampIn(r, scene.back.xyz, 0.42, soft) * vec3f(4.2, 4.4, 4.6)) * less);
+    + lampIn(r, normalize(vec3f(0, 1, 0) + scene.sun.xyz * 0.3), 0.55, soft) * vec3f(3.0, 3.05, 3.1) * less)
+    + (lampIn(r, scene.fill.xyz, 0.38, soft) * vec3f(5.24, 5.2, 5.0) * scene.fillColour.rgb
+     + lampIn(r, scene.back.xyz, 0.42, soft) * vec3f(3.23, 3.14, 3.07) * scene.backColour.rgb) * less;
 }
 
 // Shadows with a soft edge, as wide as a lamp and skin make it: a few millimetres, however near the camera is.
