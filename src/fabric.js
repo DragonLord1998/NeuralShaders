@@ -10,6 +10,7 @@
 //   fabric.around([x, y, z], 1.1);     // instead of points(): a ball that the clothes lie in, for their shadow
 import { DEPTH, Stage, colourOf, filled, sceneCode, shader } from './stage.js';
 import { fabric } from './fabric.wgsl.js';
+import { isPrint, printTexture, printed } from './prints.js';
 import { normalMaker } from './mesh.js';
 
 // roughness, fuzz, metres between threads, and for smooth long threads how silky they shine
@@ -37,8 +38,14 @@ export const fabricCode =
   sceneCode +
   fabric +
   /* wgsl */ `
-struct Cloth { colour: vec4f, more: vec4f }   // linear colour, roughness; fuzz, metres between threads, how silky
+struct Cloth { colour: vec4f, more: vec4f, second: vec4f }   // linear colour, roughness; fuzz, metres between threads, how silky; the second colour of a print, metres until it repeats
 @group(1) @binding(0) var<uniform> cloth: Cloth;
+@group(1) @binding(1) var print: texture_2d<f32>;
+@group(1) @binding(2) var printSampler: sampler;
+override PRINTED = false;   // set for the pipeline of parts that have a print; the others look nothing up
+` +
+  printed +
+  /* wgsl */ `
 struct Out { @builtin(position) @invariant clip: vec4f, @location(0) at: vec3f, @location(1) normal: vec3f, @location(2) home: vec3f, @location(3) homeNormal: vec3f, @location(4) wet: f32 }
 @vertex fn body(@location(0) at: vec3f, @location(1) normal: vec3f, @location(2) home: vec3f, @location(3) homeNormal: vec3f, @location(4) wet: f32) -> Out {
   return Out(scene.view * vec4f(at, 1), at, normal, home, homeNormal, wet);
@@ -48,8 +55,10 @@ struct Out { @builtin(position) @invariant clip: vec4f, @location(0) at: vec3f, 
 @fragment fn lies() {}
 fn lamp(l: vec4f, colour: vec4f, shown: f32) -> Light { return Light(l.xyz, colour.rgb, shown); }
 @fragment fn clothShown(i: Out) -> @location(0) vec4f {
+  var colour = cloth.colour.rgb;
+  if (PRINTED) { colour = mix(colour, cloth.second.rgb, printed(i.home, normalize(i.homeNormal), dpdx(i.home), dpdy(i.home), cloth.second.w)); }
   let r = silky(fabricReady(FabricSurface(normalize(i.normal), normalize(scene.eye.xyz - i.at), i.home, normalize(i.homeNormal), dpdx(i.at), dpdy(i.at), dpdx(i.home), dpdy(i.home),
-    cloth.colour.rgb, cloth.colour.w, cloth.more.x, cloth.more.y, clamp(i.wet, 0, 1), 1)), cloth.more.z);
+    colour, cloth.colour.w, cloth.more.x, cloth.more.y, clamp(i.wet, 0, 1), 1)), cloth.more.z);
   let drops = dropsShine(r.s, scene.sun.xyz); let sun = lamp(scene.sun, scene.sunColour, shadowAt(i.at + r.s.normal * 0.004, i.clip.xy, 0.0024));
   let seen = fabricAround(r) + fabricLit(r, sun) + fabricLit(r, lamp(scene.fill, scene.fillColour, 1)) + fabricLit(r, lamp(scene.back, scene.backColour, 1));
   if (drops > 0) { return vec4f(finish(seen + drops * sun.colour * sun.shown), 1); }
@@ -69,6 +78,7 @@ const pair = (a, b) => ({
 });
 
 // mesh: { points (n x 3) as cut and sewn, faces (m x 3), parts: [[fabric, colour, from, to]] }; colours are '#rrggbb' or linear [r, g, b]
+// Printed fabric has a fifth entry: { pattern: 'stripes' | 'flowers' | 'leaves', colour2, size: centimetres until it repeats }. What is not known here is left plain.
 // drawn, wet: where the points are now and how wet they are, if that is on the card already: { buffer, offset, size }, 6 and 1 floats for each point
 export async function createFabric(device, options, mesh) {
   const { format, depth = 'depth24plus', samples = 4 } = options,
@@ -95,20 +105,46 @@ export async function createFabric(device, options, mesh) {
     wet: filled(device, new Float32Array(n), U.VERTEX),
     faces: filled(device, faces, U.INDEX),
   };
-  const layout = device.createBindGroupLayout({ entries: [{ binding: 0, visibility: GPUShaderStage.FRAGMENT, buffer: {} }] });
-  const parts = (mesh.parts?.length ? mesh.parts : [['cotton', [0.3, 0.32, 0.35], 0, faces.length / 3]]).map(([kind, colour, from, to]) => {
-    const uniform = device.createBuffer({ size: 32, usage: U.UNIFORM | U.COPY_DST }),
+  const visibility = GPUShaderStage.FRAGMENT;
+  const layout = device.createBindGroupLayout({
+    entries: [
+      { binding: 0, visibility, buffer: {} },
+      { binding: 1, visibility, texture: {} },
+      { binding: 2, visibility, sampler: {} },
+    ],
+  });
+  const printSampler = device.createSampler({
+    addressModeU: 'repeat',
+    addressModeV: 'repeat',
+    magFilter: 'linear',
+    minFilter: 'linear',
+    mipmapFilter: 'linear',
+    maxAnisotropy: 8,
+  });
+  const prints = new Map(), // each pattern once
+    printCalled = (name) => prints.get(name) || prints.set(name, printTexture(device, name)).get(name);
+  const parts = (mesh.parts?.length ? mesh.parts : [['cotton', [0.3, 0.32, 0.35], 0, faces.length / 3]]).map(([kind, colour, from, to, print]) => {
+    const uniform = device.createBuffer({ size: 48, usage: U.UNIFORM | U.COPY_DST }),
       [rough, fuzz, thread, silk = 0] = FABRICS[String(kind).toLowerCase()] || FABRICS.cotton;
+    const isPrinted = Boolean(isPrint(print?.pattern) && print.colour2 && print.size > 0);
     return {
       uniform,
+      isPrinted,
       from: 3 * from,
       count: 3 * (to - from),
-      cloth: { colour: colour || [0.3, 0.32, 0.35], rough, fuzz, thread, silk },
-      group: device.createBindGroup({ layout, entries: [{ binding: 0, resource: { buffer: uniform } }] }),
+      cloth: { colour: colour || [0.3, 0.32, 0.35], rough, fuzz, thread, silk, ...(isPrinted && { colour2: print.colour2, size: print.size }) },
+      group: device.createBindGroup({
+        layout,
+        entries: [
+          { binding: 0, resource: { buffer: uniform } },
+          { binding: 1, resource: printCalled(isPrinted ? print.pattern : '').createView() },
+          { binding: 2, resource: printSampler },
+        ],
+      }),
     };
   });
   const [code, castModule] = await Promise.all([shader(device, fabricCode, 'fabric'), shader(device, castCode, 'shadow of the fabric')]);
-  const [pipe, deepPipe, castPipe] = await Promise.all([
+  const shownPipe = (constants) =>
     device.createRenderPipelineAsync({
       layout: device.createPipelineLayout({ bindGroupLayouts: [stage.layout, layout] }),
       vertex: {
@@ -116,10 +152,13 @@ export async function createFabric(device, options, mesh) {
         entryPoint: 'body',
         buffers: [pair(0, 1), pair(2, 3), { arrayStride: 4, attributes: [{ shaderLocation: 4, format: 'float32', offset: 0 }] }],
       },
-      fragment: { module: code, entryPoint: 'clothShown', targets: [{ format }] },
+      fragment: { module: code, entryPoint: 'clothShown', constants, targets: [{ format }] },
       multisample: { count: samples },
       depthStencil: { format: depth, depthWriteEnabled: false, depthCompare: 'equal' },
-    }),
+    });
+  const [pipe, printPipe, deepPipe, castPipe] = await Promise.all([
+    parts.some((p) => !p.isPrinted) && shownPipe({}),
+    parts.some((p) => p.isPrinted) && shownPipe({ PRINTED: 1 }),
     device.createRenderPipelineAsync({
       layout: device.createPipelineLayout({ bindGroupLayouts: [stage.layout] }),
       vertex: { module: code, entryPoint: 'bodyLies', buffers: [{ ...pair(0, 1), attributes: pair(0, 1).attributes.slice(0, 1) }] },
@@ -162,11 +201,16 @@ export async function createFabric(device, options, mesh) {
     values({ wet = 0 }) {
       device.queue.writeBuffer(buffers.wet, 0, typeof wet === 'number' ? new Float32Array(n).fill(wet) : Float32Array.from(wet));
     },
-    // part: its number; given: { colour, rough, fuzz, thread, silk }
+    // part: its number; given: { colour, rough, fuzz, thread, silk }, and of a print { colour2, size }
     look(part, given = {}) {
       const p = parts[part],
         c = Object.assign(p.cloth, given);
-      device.queue.writeBuffer(p.uniform, 0, new Float32Array([...colourOf(c.colour), c.rough, c.fuzz, Math.max(c.thread, 1e-5), c.silk, 0]));
+      const second = p.isPrinted ? [...colourOf(c.colour2), c.size / 100] : [0, 0, 0, 1];
+      device.queue.writeBuffer(
+        p.uniform,
+        0,
+        new Float32Array([...colourOf(c.colour), c.rough, c.fuzz, Math.max(c.thread, 1e-5), c.silk, 0, ...second]),
+      );
     },
     prepare(encoder, frame) {
       stage.prepare(encoder, frame, middle, size, cloth.cast);
@@ -184,8 +228,8 @@ export async function createFabric(device, options, mesh) {
       from.forEach((b, i) => feed(pass, i, b));
       pass.setIndexBuffer(buffers.faces, 'uint32');
       for (const p of parts) pass.drawIndexed(p.count, 1, p.from);
-      pass.setPipeline(pipe);
       for (const p of parts) {
+        pass.setPipeline(p.isPrinted ? printPipe : pipe);
         pass.setBindGroup(1, p.group);
         pass.drawIndexed(p.count, 1, p.from);
       }
@@ -194,6 +238,7 @@ export async function createFabric(device, options, mesh) {
       stage.destroy();
       for (const b of Object.values(buffers)) b.destroy();
       for (const p of parts) p.uniform.destroy();
+      for (const picture of prints.values()) picture.destroy();
     },
   };
   measure(home);

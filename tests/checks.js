@@ -1314,6 +1314,45 @@ export async function run(print) {
   };
   const cloth = await kit.createFabric(device, OPTIONS, flat);
   {
+    // printed fabric: a sheet 60 cm wide, `high` metres of it in the picture
+    const sheet = { ...flat, points: flat.points.map((v) => 6 * v) },
+      print = { pattern: 'flowers', colour2: '#d9573c', size: 14 },
+      worn = (...more) => kit.createFabric(device, OPTIONS, { ...sheet, parts: [['cotton', '#f6e7c8', 0, 2, ...more]] }),
+      at = (x) => sheet.points.map((v, i) => (i % 3 ? v : v + x)),
+      seen = async (cloth, high, x = 0) => (cloth.points(at(x)), await picture([cloth], frameOf({ high }))),
+      most = (a, b, by = 0) => {
+        let off = 0; // of the inner part of the picture; by: so many pixels further to the right in a
+        for (let y = 100; y < SIZE - 100; y++)
+          for (let x = 100; x < SIZE - 100; x++)
+            for (let k = 0; k < 3; k++) off = Math.max(off, Math.abs(a[4 * (y * SIZE + x + by) + k] - b[4 * (y * SIZE + x) + k]));
+        return off;
+      };
+    const [plain, odd, half, printed] = [
+        await worn(),
+        await worn({ ...print, pattern: 'none' }),
+        await worn({ pattern: 'flowers' }),
+        await worn(print),
+      ],
+      near = await seen(plain, 0.2),
+      flowers = await seen(printed, 0.2);
+    check(
+      most(await seen(odd, 0.2), near) === 0 && most(await seen(half, 0.2), near) === 0 && most(flowers, near) > 0.1,
+      'fabric with a print that is not known, or without its colour, is plain to the last bit',
+    );
+    // 48 pixels to the side
+    const moved = most(await seen(printed, 0.2, 0.025), flowers, 48);
+    check(
+      moved < 0.06,
+      `a print stays on the fabric when that moves: ${f(moved, 3)} off at most, of ${f(most(flowers, near), 2)} between the colours`,
+    );
+    // one repeat is seven pixels wide, and then the sheet moves by a third of a pixel
+    const [small, next] = [await seen(printed, 8, 0), await seen(printed, 8, 8 / SIZE / 3)],
+      middle = (p) => [0, 1, 2].map((k) => p[4 * ((SIZE / 2) * SIZE + SIZE / 2) + k]),
+      flicker = Math.max(...middle(small).map((v, k) => Math.abs(v / middle(next)[k] - 1)));
+    check(flicker < 0.03, `from afar it is an even colour and does not flicker: ${f(100 * flicker, 1)} % when it moves by a third of a pixel`);
+    [plain, odd, half, printed].forEach((c) => c.destroy());
+  }
+  {
     // red cloth close behind white cloth, whichever is drawn first; and faces that belong to no part leave no hole
     const two = (order) => ({
       points: Float32Array.of(
