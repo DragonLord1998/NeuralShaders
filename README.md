@@ -2,9 +2,15 @@
 
 Character shading for WebGPU: skin, eyes, lips, nails, hair, sweat and wetness.
 
+**[Open the demo](https://dragonlord1998.github.io/NeuralShaders/)**. Skin, an ear against the light, an eye, lips, a finger, hair, and the whole of Alex and Sam, with a slider for everything that can be set. It runs in the browser and needs WebGPU: a current Chrome, Edge, Safari or Firefox; on an iPad or iPhone, system version 26 or later. Nothing is installed.
+
+[![Alex from near in the demo, with sliders for tone, blood, oil and pores of the skin](docs/demo.webp)](https://dragonlord1998.github.io/NeuralShaders/)
+
 Plain WGSL and ES modules: no build step, no dependencies. Use the pieces of shader code in your own pipelines, or the finished parts that draw a whole character.
 
-**What works now:** everything in the list below, tested in Chrome on an Intel laptop. We have not tried it on a phone or in Safari ourselves. Until 28 December 2026 Safari refused characters with hair ("color target pixel format ... is incompatible with shader output data type"), and some versions (WebKit before its release branch 7625) left out the relief of muscles that pull. Both are mended after reading the rules in WebKit, and `tests/safari.mjs` watches over them.
+## Completed
+
+Everything in this list is tested in Chrome on an Intel laptop. We have not tried it on a phone or in Safari ourselves. Until 28 December 2026 Safari refused characters with hair ("color target pixel format ... is incompatible with shader output data type"), and some versions (WebKit before its release branch 7625) left out the relief of muscles that pull. Both are mended after reading the rules in WebKit, and `tests/safari.mjs` watches over them.
 
 - [x] Skin from the lightest to the darkest, coloured by melanin and blood, with light that travels inside it, pores, oil, and redness that comes and goes
 - [x] Eyes with a clear front, a moist film and the shade of the lids, lips, nails, and lashes as fine lines
@@ -19,6 +25,21 @@ Plain WGSL and ES modules: no build step, no dependencies. Use the pieces of sha
 
 **Where it stands (28 December 2026):** works, online: skin, eyes, lips, nails, hair, sweat, wetness and fabric in WebGPU, now with prints, and with skin instead of the suit under clothes. Being tried: rounder outlines from near. What is done, in progress and next: [Roadmap.md](Roadmap.md).
 
+## Planned
+
+In progress:
+
+- [ ] A finer skin for the picture, so that arms, shoulders and hips have a round outline from near as well
+
+Next:
+
+- [ ] Tests on a real iPad, and more of them on phones
+- [ ] Sweat and water that cost less, for phones
+- [ ] Nails for Sam, whose file does not mark them
+- [ ] Hair that lies on clothes
+
+The full list, brought up to date with every change: [Roadmap.md](Roadmap.md).
+
 ## See it
 
 ```sh
@@ -28,6 +49,19 @@ npm start            # or: python3 -m http.server 8080 --directory ..
 ```
 
 Open <http://localhost:8080/NeuralShaders/> in a browser with WebGPU. Drag to turn, pinch or scroll to come closer, tap to press the skin. If [NeuralCharacterEngine](https://github.com/DragonLord1998/NeuralCharacterEngine) lies next to this folder, its free characters Alex and Sam are there too: they look at you, blink, turn, nod and bend down, so that the hair has something to do. Any other `.glb` character can be dropped onto the page.
+
+**A stage for your own demo.** `show/show.js` makes a page with somebody on a floor with a line every metre, light and shadow, a panel for phone, tablet and mouse, and fingers that turn the picture. The demos of [NeuralMotion](https://github.com/DragonLord1998/NeuralMotion/blob/main/demo/main.js) and [NeuralBody](https://github.com/DragonLord1998/NeuralBody/blob/main/demo/main.js) are built on it, and `show/visit.mjs` opens such a page in a real browser and checks it:
+
+```js
+import { chips, createShow, slider } from 'https://dragonlord1998.github.io/NeuralShaders/show/show.js';
+
+const show = await createShow({ name: 'NeuralMotion', what: 'Ready movements' });
+const { drawing } = await show.character('alex');            // or 'sam', or the address of a .glb
+show.panel(slider({ label: 'Tone', value: 0.4, on: (tone) => drawing.look({ tone }) }));
+show.run((dt) => ({ things: [drawing], tall: 1.66 }));
+```
+
+The page also needs `show/show.css`.
 
 ## Use it
 
@@ -297,15 +331,15 @@ Numbers and formulas were taken from these publications; no code or data files w
 
 Seven repos that fit together. Each one is meant to work alone, and all of them will share one character format and one motion format.
 
-| Repo | What it does |
-| --- | --- |
-| [NeuralCharacterEngine](https://github.com/DragonLord1998/NeuralCharacterEngine) | Loads a character and moves it: balance, pushes, falls, getting up, blending, gaze, touch |
-| [NeuralBody](https://github.com/DragonLord1998/NeuralBody) | Soft tissue, muscles, tendons, ribs and lungs, and how much blood and sweat reach the skin |
-| **NeuralShaders** (you are here) | How a character looks: skin, eyes, lips, nails, hair, sweat and wetness |
-| [NeuralMotion](https://github.com/DragonLord1998/NeuralMotion) | Turns text into animations that are cleaned, looped and ready to blend |
-| [NeuralCloth](https://github.com/DragonLord1998/NeuralCloth) | Cuts, sews and simulates clothes: fabrics, zips, buttons, belts, straps, elastic |
-| [NeuralHome](https://github.com/DragonLord1998/NeuralHome) | A furnished flat where a character can use everything |
-| [NeuralStudio](https://github.com/DragonLord1998/NeuralStudio) | Puts all parts together in one app |
+| Repo | What it does | Demo |
+| --- | --- | --- |
+| [NeuralCharacterEngine](https://github.com/DragonLord1998/NeuralCharacterEngine) | Loads a character and moves it: balance, pushes, falls, getting up, blending, gaze, touch | [open](https://dragonlord1998.github.io/NeuralCharacterEngine/) |
+| [NeuralBody](https://github.com/DragonLord1998/NeuralBody) | Soft tissue, muscles, tendons, ribs and lungs, and how much blood and sweat reach the skin | [open](https://dragonlord1998.github.io/NeuralBody/) |
+| **NeuralShaders** (you are here) | How a character looks: skin, eyes, lips, nails, hair, sweat and wetness | [open](https://dragonlord1998.github.io/NeuralShaders/) |
+| [NeuralMotion](https://github.com/DragonLord1998/NeuralMotion) | Turns text into animations that are cleaned, looped and ready to blend | [open](https://dragonlord1998.github.io/NeuralMotion/) |
+| [NeuralCloth](https://github.com/DragonLord1998/NeuralCloth) | Cuts, sews and simulates clothes: fabrics, zips, buttons, belts, straps, elastic | [open](https://dragonlord1998.github.io/NeuralCloth/) |
+| [NeuralHome](https://github.com/DragonLord1998/NeuralHome) | A furnished flat where a character can use everything | [open](https://dragonlord1998.github.io/NeuralHome/) |
+| [NeuralStudio](https://github.com/DragonLord1998/NeuralStudio) | Puts all parts together in one app | [open](https://dragonlord1998.github.io/NeuralStudio/) |
 
 ## Characters
 

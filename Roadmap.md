@@ -20,6 +20,7 @@ This list is brought up to date with every change that finishes something. "Done
 - [x] No ragged shadow on the skin beside necklines and armholes, where clothes press it in
 - [x] No thin dark line at the outline of fabric
 - [x] Alex and Sam in a dress while they walk, stretch, jump and sit, looked at from near
+- [x] `show/`: a small stage with a panel for phone, tablet and mouse, which the demos of NeuralBody and NeuralMotion share
 
 ## In progress
 

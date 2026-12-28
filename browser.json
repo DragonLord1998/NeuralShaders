@@ -3,7 +3,8 @@
   "interface": 1,
   "modules": {
     "all": "src/index.js",
-    "screen": "src/screen.js"
+    "screen": "src/screen.js",
+    "show": "show/show.js"
   },
   "files": {
     "shapes": ["shapes/alex.shape", "shapes/sam.shape"]

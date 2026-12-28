@@ -1,0 +1,74 @@
+@font-face { font-family: Hanken; src: url(fonts/hanken.woff2) format('woff2'); font-weight: 100 900; font-display: swap; }
+
+:root {
+  --ink: #14202e; --quiet: #3b4957; --dye: #1a3fae; --tape: #f3d871;
+  --sheet: rgb(236 240 242 / .88); --line: rgb(20 32 46 / .12); --well: rgb(20 32 46 / .08);
+  --top: env(safe-area-inset-top, 0px); --foot: env(safe-area-inset-bottom, 0px); --left: env(safe-area-inset-left, 0px); --right: env(safe-area-inset-right, 0px);
+  --beside: 0px; --edge: 18px;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
+body { background: #a9b6bc; color: var(--ink); font: 450 16px/1.4 Hanken, system-ui, sans-serif; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+button, input, label { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--dye); outline-offset: 2px; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; outline-offset: -3px; }
+#view:active { cursor: grabbing; }
+
+#bar { position: fixed; z-index: 2; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 10px; padding: calc(var(--top) + 6px) calc(var(--right) + 16px) 0 calc(var(--left) + 8px); pointer-events: none; }
+#bar a { display: flex; align-items: center; min-width: 44px; height: 44px; padding: 0 6px; color: var(--ink); text-decoration: none; font-weight: 600; pointer-events: auto; border-radius: 12px; }
+#bar a:is(:hover, :active) { color: var(--dye); }
+#bar a:last-child { justify-content: flex-end; margin-left: auto; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1.5px; }
+#bar svg { width: 26px; height: 26px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#bar h1 { margin: 0; font-size: 17px; line-height: 1.2; min-width: 0; }
+#bar h1 b { display: block; font-weight: 720; }
+#bar h1 span { display: block; font-size: 14px; font-weight: 500; color: var(--quiet); }
+[data-ui=phone] #bar a:first-child span { display: none; }
+[data-ui=wide] #bar h1 { padding-left: 14px; border-left: 1px solid rgb(20 32 46 / .2); }
+
+#deck { position: fixed; z-index: 1; background: var(--sheet); -webkit-backdrop-filter: blur(28px) saturate(1.5); backdrop-filter: blur(28px) saturate(1.5); display: flex; flex-direction: column; }
+#grip { flex: none; height: 24px; display: grid; place-items: center; }
+#grip::before { content: ''; width: 38px; height: 5px; border-radius: 3px; background: rgb(20 32 46 / .26); }
+#deck.small #page { display: none; }
+#page { min-height: 0; display: grid; }
+#page h2 { margin: 0; font-size: 20px; line-height: 1.25; font-weight: 680; text-wrap: balance; }
+#page p { margin: 0; color: var(--quiet); text-wrap: pretty; }
+.rail { display: flex; }
+.rail button { flex: none; min-height: 44px; padding: 0 15px; border-radius: 22px; background: var(--well); font-weight: 560; white-space: nowrap; }
+.rail [aria-pressed=true] { background: var(--dye); color: #fff; }
+.segment { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 3px; border-radius: 12px; background: var(--well); }
+.segment button { min-height: 40px; padding: 0 4px; white-space: nowrap; border-radius: 9px; font-weight: 560; }
+.segment [aria-pressed=true] { background: #fff; color: var(--dye); font-weight: 680; }
+.slide { display: grid; grid-template-columns: 1fr auto; align-items: baseline; column-gap: 12px; }
+.slide label { font-weight: 640; }
+.slide output { font-variant-numeric: tabular-nums; font-weight: 540; }
+.slide small { grid-column: 1 / -1; display: flex; justify-content: space-between; margin-top: -4px; font-size: 14px; color: var(--quiet); }
+.slide input { --b: 0; grid-column: 1 / -1; appearance: none; -webkit-appearance: none; width: 100%; height: 40px; margin: 0; cursor: pointer;
+  background: linear-gradient(90deg, var(--dye) calc(14px + var(--b) * (100% - 28px)), rgb(20 32 46 / .18) 0) center / calc(100% - 4px) 5px no-repeat; }
+.slide input::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 28px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 1px 6px rgb(20 32 46 / .34); }
+.slide input::-moz-range-thumb { width: 28px; height: 28px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 1px 6px rgb(20 32 46 / .34); }
+
+[data-side=right] #deck { top: calc(var(--top) + 60px); right: calc(var(--right) + 16px); width: 372px; max-height: calc(100% - var(--top) - var(--foot) - 76px); border-radius: 22px; overflow: hidden; }
+[data-side=right] #grip { display: none; }
+[data-side=right] #page { gap: 16px; padding: 20px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+[data-side=right] .rail { flex-wrap: wrap; gap: 8px; }
+
+[data-side=bottom] #deck { left: 0; right: 0; bottom: 0; border-radius: 22px 22px 0 0; padding-bottom: var(--foot); }
+[data-side=bottom] #page { gap: 12px; padding: 2px 0 16px; max-height: 46vh; overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; }
+[data-side=bottom] #page > :not(.rail) { margin-inline: calc(var(--edge) + 2px); }
+[data-side=bottom] .rail { overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; gap: 8px; padding: 2px var(--edge); }
+[data-side=bottom] .rail::-webkit-scrollbar { display: none; }
+[data-ui=wide][data-side=bottom] { --edge: 26px; }
+
+[data-ui=phone][data-side=right] #deck { top: 0; right: 0; bottom: 0; max-height: 100%; width: calc(320px + var(--right)); padding-right: var(--right); border-radius: 22px 0 0 0; }
+[data-ui=phone][data-side=right] #bar { right: calc(320px + var(--right)); padding-right: 12px; }
+[data-ui=phone][data-side=right] #page { padding: 14px 16px; gap: 12px; }
+[data-ui=phone][data-side=right] .segment { font-size: 15px; }
+[data-touch=false] :is(.rail, .segment) button:hover:not([aria-pressed=true]) { background: rgb(255 255 255 / .6); }
+
+#notice { position: fixed; z-index: 2; left: calc((100% - var(--beside)) / 2); top: 50%; transform: translate(-50%, -50%); width: min(400px, calc(100vw - 48px)); }
+#notice b { display: block; font-size: 20px; font-weight: 640; }
+#notice p { margin: 8px 0 0; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
