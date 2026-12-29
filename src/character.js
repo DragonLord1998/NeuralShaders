@@ -18,6 +18,8 @@ import { evenOut, normalMaker, piecesOf, shapeOf } from './mesh.js';
 import { bodyOf, partsOf } from './parts.js';
 import { Blink, lidsOf } from './lids.js';
 import { placesOf, pointsOf, rayComesNear } from './touch.js';
+import { browsOf, withoutBrows } from './brows.js';
+import { groom } from './groom.js';
 import { createHair } from './hair.js';
 import { stopsOf } from './hair_moves.js';
 import { thicknessOf } from './hair_shape.js';
@@ -226,7 +228,7 @@ function growthOf({ count, points, at }) {
 }
 
 // A picture on the graphics card: from an image (ImageBitmap, canvas), from { bytes, type } as a file holds it, or a GPUTexture as it is. Without one: `plain`, everywhere.
-async function pictureTexture(device, given, plain) {
+async function pictureTexture(device, given, plain, change = (image) => image) {
   if (given instanceof GPUTexture) return { texture: given, image: null };
   const T = GPUTextureUsage;
   if (!given) {
@@ -234,7 +236,7 @@ async function pictureTexture(device, given, plain) {
     device.queue.writeTexture({ texture }, new Uint16Array(4).fill(plain === 1 ? 0x3c00 : 0x3800), {}, [1, 1]); // 1 or 0.5 as half floats
     return { texture, own: true, image: null };
   }
-  const image = given.bytes ? await createImageBitmap(new Blob([given.bytes], { type: given.type }), { colorSpaceConversion: 'none' }) : given;
+  const image = change(given.bytes ? await createImageBitmap(new Blob([given.bytes], { type: given.type }), { colorSpaceConversion: 'none' }) : given);
   const levels = 1 + Math.floor(Math.log2(Math.max(image.width, image.height)));
   const texture = device.createTexture({
     size: [image.width, image.height],
@@ -288,6 +290,8 @@ function toneOf(colour) {
 }
 
 const cut = (list, from, many) => (list.subarray ? list.subarray(from, from + many) : list.slice(from, from + many));
+const PHONE = globalThis.matchMedia?.('(pointer: coarse)').matches;
+const BROWS = [0.065, 0.034, 0.02]; // brown, linear; look({ fabric: { brows: { colour } } }) takes another
 const OUTWARD = 0.087; // five degrees, from where an eye looks to the middle of its iris
 const LOOK = {
   tone: 0.35,
@@ -313,6 +317,9 @@ const LOOK = {
    options.kinds: {name: 'skin' | 'eyes' | 'fabric' | 'lashes'} where the name does not tell.
    options.tint: a map for freckles, make-up and the like, on top of everything: an image, or a GPUTexture of your own. It is multiplied with the colour of the
      skin; middle grey in light (188 of 255 in an image) changes nothing.
+   options.groom: how the hair of the file is made fuller, see groom.js: { times, lock, wave, stray, uneven, baby }; false: as it is in the file. Without it there
+     are three strands for each one of the file, two where a finger is the pointer, as phones are slower.
+   options.brows = false: leaves out the eyebrows that a face with two eyes is given, see brows.js, and leaves those that are painted on it.
    maps: { bytes, type } or an image: height, roughness and shine of its skin in one picture, laid on by uv, see skin_maps.js
    options.lids = false: leaves out the eyelids that a face without moving ones is given, see lids.js; then eyes() does nothing.
    Lashes let through what is behind them, so draw the room before the character. */
@@ -390,6 +397,12 @@ export async function createCharacter(device, options, given) {
       }
     }
 
+  // ---- eyebrows ----
+  const face = faceOf(eyeballs),
+    skins = parts.filter((p) => p.kind === 'skin'),
+    brows = options.brows === false || !face ? null : browsOf({ points: home, normals: homeNormals, faces }, skins, face, hang);
+  if (brows) parts.push({ name: 'brows', kind: 'lashes', from: 0, count: 0, lashes: brows });
+
   // ---- hair ----
   // It lies on skin and clothes, and it shades the skin under it.
   const hair = options.hair === false ? null : mesh.hair,
@@ -400,7 +413,7 @@ export async function createCharacter(device, options, given) {
     const k = mesh.joints?.indexOf(mesh.extras?.neural_character?.roles?.[role]) ?? -1;
     return k >= 0 && mesh.places ? mesh.places.subarray(3 * k, 3 * k + 3) : null;
   };
-  const gathers = sweatPlaces({ x: home, normals: homeNormals, marks }, { face: faceOf(eyeballs), neck: begins('neck') });
+  const gathers = sweatPlaces({ x: home, normals: homeNormals, marks }, { face, neck: begins('neck') });
   if (hair) {
     bonesUsed = Math.max(bonesUsed, (hair.bone || 0) + 1);
     for (let i = 0; i < n; i++) if (thickness(home.subarray(3 * i, 3 * i + 3), homeNormals.subarray(3 * i, 3 * i + 3), 0.05) > 1) scalp.push(i);
@@ -456,7 +469,10 @@ export async function createCharacter(device, options, given) {
   for (const p of parts) {
     if (p.kind === 'eyes') continue;
     p.picture = white;
-    if (mesh.pictures?.[p.name] && mesh.uv?.length) textures.push((p.picture = await pictureTexture(device, mesh.pictures[p.name], 1)));
+    if (mesh.pictures?.[p.name] && mesh.uv?.length) {
+      const clean = brows && p.kind === 'skin' && ((image) => withoutBrows(image, { points: home, uv, faces }, [p], face));
+      textures.push((p.picture = await pictureTexture(device, mesh.pictures[p.name], 1, clean || undefined)));
+    }
   }
   // Its maps are extra: if they cannot be read, the skin is drawn without them.
   const maps =
@@ -564,12 +580,12 @@ export async function createCharacter(device, options, given) {
         ],
       });
       p.paint = painted.includes(p) ? [...plain, 1] : [1, 1, 1, 0];
-      p.cloth = { colour: mesh.colours?.[p.name] || [0.3, 0.32, 0.35], rough: 0.7, fuzz: 0.4, thread: 0.0009 };
+      p.cloth = { colour: mesh.colours?.[p.name] || (p.lashes === brows && BROWS) || [0.3, 0.32, 0.35], rough: 0.7, fuzz: 0.4, thread: 0.0009 };
       if (p.lashes) {
         const { like, more, lines, faces: own } = p.lashes,
-          same = new Uint16Array(8 * like.length);
-        like.forEach((i, v) => same.set(hang.subarray(8 * i, 8 * i + 8), 8 * v));
-        p.memory = [filled(device, lines, U.VERTEX), filled(device, same, U.VERTEX), filled(device, more, U.VERTEX), filled(device, own, U.INDEX)];
+          same = new Uint16Array(8 * (like?.length || 0));
+        like?.forEach((i, v) => same.set(hang.subarray(8 * i, 8 * i + 8), 8 * v));
+        p.memory = [filled(device, lines, U.VERTEX), filled(device, p.lashes.hang || same, U.VERTEX), filled(device, more, U.VERTEX), filled(device, own, U.INDEX)];
         p.count = own.length;
       }
     }
@@ -694,7 +710,7 @@ export async function createCharacter(device, options, given) {
       stops.bones = Uint32Array.from(stops.like.flatMap((i) => Array.from(hang.subarray(8 * i, 8 * i + 4))));
       stops.weights = Float32Array.from(stops.like.flatMap((i) => Array.from(hang.subarray(8 * i + 4, 8 * i + 8), (w) => w / 65535)));
     }
-    strands = await createHair(device, { ...options, stage }, { thickness, face: faceOf(eyeballs), ...hair, stops, bones: buffers.bones });
+    strands = await createHair(device, { ...options, stage }, { thickness, face, ...(hair.guides && options.groom !== false ? groom(hair, { times: PHONE ? 2 : 3, ...options.groom }) : hair), stops, bones: buffers.bones });
   }
 
   let pressed = { buffer: buffers.dents }, // where the dents are read from

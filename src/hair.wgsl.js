@@ -19,6 +19,9 @@ fn hairDyed(colour: vec3f) -> vec3f { let a = 0.5 * log(clamp(colour, vec3f(0.00
 // What is left of light after it went from strand to strand: the matt part of the colour. 2.0, and 2.9 for wet hair, were chosen by eye.
 fn hairColour(s: HairSurface) -> vec3f { return exp(-sqrt(s.absorbs) * mix(2.0, 2.9, s.wet)) * (0.8 + 0.4 * s.chance); }
 
+// No two strands hold the same pigment: half as much to half as much again.
+fn hairOwn(absorbs: vec3f, chance: f32) -> vec3f { return absorbs * (0.6 + 0.8 * fract(chance * 7.13)); }
+
 fn lobe(x: f32, wide: f32) -> f32 { return exp(-0.5 * x * x / (wide * wide)) / (wide * 2.5066); }
 fn hairLit(s: HairSurface, l: Light) -> vec3f {
   let t = s.along; let v = s.toEye; let sinL = clamp(dot(t, l.to), -1, 1); let sinV = clamp(dot(t, v), -1, 1);
@@ -41,7 +44,8 @@ fn hairLit(s: HairSurface, l: Light) -> vec3f {
 }
 fn hairAround(s: HairSurface) -> vec3f {
   let across = normalize(cross(s.along, s.toEye)); let front = cross(across, s.along); let n = normalize(front + s.out);
-  let shine = 0.03 * mix(1.0, 2.4, s.wet) * aroundMirror(reflect(-s.toEye, n), 0.45);
+  // Off the surface, and a part that went in and out again and took the colour of the hair with it. A bundle shows a third of what one strand mirrors: others stand before it.
+  let shine = (0.011 * mix(1.0, 5.0, s.wet) + 0.09 * exp(-sqrt(s.absorbs) * 0.9)) * aroundMirror(reflect(-s.toEye, n), 0.45);
   return (hairColour(s) * aroundSoft(n) * mix(0.9, 0.6, s.wet) + shine) * mix(0.18, 1.0, s.open);
 }
 `;
@@ -49,8 +53,8 @@ fn hairAround(s: HairSurface) -> vec3f {
 // Strands as ribbons. Needs common, and from the page: hairInfo (Strands), strands (all points of all strands, root first; w: how open the hair is there)
 // and lead (for each strand the one its bunch gathers around when it is wet).
 export const ribbons = /* wgsl */ `
-struct Strands { count: u32, points: u32, parts: u32, wet: f32, middle: vec3f, width: f32, least: f32, soft: f32, drawn: u32 }
-//   parts: pieces drawn between two points; middle: of what the hair lies on; width: metres; least: what a pixel can still show, so that no line falls apart into dots; soft: 1 lets the edges of a strand fade out; drawn: how many strands
+struct Strands { count: u32, points: u32, parts: u32, wet: f32, middle: vec3f, width: f32, least: f32, soft: f32, drawn: u32, fine: u32 }
+//   parts: pieces drawn between two points; middle: of what the hair lies on; width: metres; least: what a pixel can still show, so that no line falls apart into dots; soft: 1 lets the edges of a strand fade out; drawn: how many strands; fine: from this one on they are half as thick
 struct Thread { at: vec3f, along: vec3f, side: f32, open: f32, chance: f32 }
 fn strandPoint(s: u32, i: u32) -> vec4f {
   let own = strands[s * hairInfo.points + i]; let k = lead[s];
@@ -68,7 +72,7 @@ fn thread(corner: u32, s: u32, towards: vec3f, far: f32) -> Thread {
   o.along = normalize((6 * g - 6 * f) * (b.xyz - c.xyz) + (3 * g - 4 * f + 1) * m + (3 * g - 2 * f) * n + vec3f(0, 1e-9, 0));
   let look = select(normalize(towards - o.at), towards, far > 0);
   o.side = f32(corner & 1u) * 2 - 1; o.chance = strandChance(s); o.open = mix(b.w, c.w, f);
-  let wide = max(hairInfo.least, hairInfo.width * (0.75 + 0.5 * strandChance(s + 90001u)) * (1 - 0.55 * smoothstep(0.55, 1.0, u / f32(last))));
+  let wide = max(hairInfo.least, hairInfo.width * select(1.0, 0.5, s >= hairInfo.fine) * (0.75 + 0.5 * strandChance(s + 90001u)) * (1 - 0.55 * smoothstep(0.55, 1.0, u / f32(last))));
   o.at += normalize(cross(o.along, look) + vec3f(1e-9)) * o.side * wide / 2;
   return o;
 }

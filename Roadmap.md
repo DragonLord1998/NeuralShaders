@@ -1,6 +1,6 @@
 # Roadmap of NeuralShaders
 
-**Status on 29 December 2026:** works, online: skin, eyes, lips, nails, hair, sweat, wetness and fabric in WebGPU, now with prints, with bumps, roughness and shine of Alex's own skin, and with skin instead of the suit under clothes.
+**Status on 29 December 2026:** works, online: skin, eyes, lips, nails, hair, eyebrows, sweat, wetness and fabric in WebGPU, now with prints, with bumps, roughness and shine of Alex's own skin, and with skin instead of the suit under clothes.
 
 This list is brought up to date with every change that finishes something. "Done" means: tested, and online with that change.
 
@@ -8,6 +8,7 @@ This list is brought up to date with every change that finishes something. "Done
 
 - [x] Skin from the lightest to the darkest, with light that travels inside it, pores and redness
 - [x] Eyes, eyelids that blink, lashes, lips and nails
+- [x] Hair with three times the strands, in locks, with uneven ends, and eyebrows of single hairs that are not each other's mirror
 - [x] Hair that moves, lies on pillows and gets wet
 - [x] Sweat as a shine, then beads, and water that runs or clings
 - [x] Clothes with weave, silk and satin, dry and wet
@@ -34,6 +35,8 @@ This list is brought up to date with every change that finishes something. "Done
 - [ ] The maps of the skin timed on a real graphics card
 - [ ] Tests on a real iPad and phone
 - [ ] Sweat and water that cost less, for phones
+- [ ] The time that the fuller hair takes, measured on a real graphics card and a phone
+- [ ] A finer hairline: short hairs in place of the painted ones on the forehead
 - [ ] Nails for Sam, whose file does not mark them
 - [ ] Hair that lies on clothes
 

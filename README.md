@@ -1,6 +1,6 @@
 # NeuralShaders
 
-Character shading for WebGPU: skin, eyes, lips, nails, hair, sweat and wetness.
+Character shading for WebGPU: skin, eyes, lips, nails, hair, eyebrows, sweat and wetness.
 
 **[Open the demo](https://dragonlord1998.github.io/NeuralShaders/)**. Skin, an ear against the light, an eye, lips, a finger, hair, and the whole of Alex and Sam, with a slider for everything that can be set. It runs in the browser and needs WebGPU: a current Chrome, Edge, Safari or Firefox; on an iPad or iPhone, system version 26 or later. Nothing is installed.
 
@@ -15,6 +15,8 @@ Everything in this list is tested in Chrome on an Intel laptop. We have not trie
 - [x] Skin from the lightest to the darkest, coloured by melanin and blood, with light that travels inside it, pores, oil, and redness that comes and goes
 - [x] Eyes with a clear front, a moist film and the shade of the lids, lips, nails, and lashes as fine lines
 - [x] Eyelids that blink, close and go along with the eyes, also for faces that have none that move
+- [x] Hair as it grows: three fine strands for each one in the file, 42,700 for Alex, which gather in locks, wave a little, end unevenly and stand off here and there; no two hold quite the same pigment
+- [x] Eyebrows as hairs, some 560 on each side, rooted in the skin, and one side is not the mirror of the other; painted ones are taken off the skin
 - [x] Hair that moves on the graphics card: it swings, lies on head, neck and shoulders, blows in the wind, hangs in strands when wet, and comes to rest
 - [x] Maps of height, roughness and shine, so that Alex has pores, creases and oily places of its own
 - [x] The colour picture of a character, which still flushes, pales and changes its tone as skin does
@@ -24,7 +26,7 @@ Everything in this list is tested in Chrome on an Intel laptop. We have not trie
 - [x] A small network that learned how light spreads in skin from a slow, exact calculation
 - [x] Fabric, dry and wet
 
-**Where it stands (29 December 2026):** works, online: skin, eyes, lips, nails, hair, sweat, wetness and fabric in WebGPU, now with prints, with bumps, roughness and shine of Alex's own skin, and with skin instead of the suit under clothes. Being tried: rounder outlines from near. What is done, in progress and next: [Roadmap.md](Roadmap.md).
+**Where it stands (29 December 2026):** works, online: skin, eyes, lips, nails, hair, eyebrows, sweat, wetness and fabric in WebGPU, now with prints, with bumps, roughness and shine of Alex's own skin, and with skin instead of the suit under clothes. Being tried: rounder outlines from near. What is done, in progress and next: [Roadmap.md](Roadmap.md).
 
 ## Planned
 
@@ -149,6 +151,15 @@ If a face has eyes, but no bones for lids, `createCharacter` finds from its shap
 
 The time comes from `frame.dt`. Without a call they stay open. If the eyes have bones of their own and look up or down, the upper lid goes 0.8 of the way along, the lower one a third, as far as lids can. `createCharacter(device, { lids: false, ... }, mesh)` leaves them out.
 
+#### Eyebrows
+
+A face with two eyes gets eyebrows of single hairs, see `brows.js`. At the nose they stand up, further out they lie along the brow, the lower ones upwards and the upper ones downwards. Each is rooted in the skin and goes with it, also when the lids move it or flesh does. Left and right differ in height, arch, fullness and every hair, because a face that is its own mirror looks made. Brows that are painted on the picture of the skin are taken off it when it is loaded, and the file stays as it is. A bump map of your own that has painted brows in it needs the same done to it.
+
+- `character.look({ fabric: { brows: { colour: '#48332a' } } })` gives them another colour. They do not follow the colour of the hair.
+- `createCharacter(device, { brows: false, ... }, mesh)` leaves them out, and the painted ones where they are.
+
+They all have one shape, fitted to the brows that were painted on Alex and stretched to how far the eyes are apart; Sam gets the same.
+
 #### Touch
 
 - `character.pick(eye, way)` tells where a ray meets the character: `{ at, far, bone }`, or `null`. `way` has length 1, `bone` is a number as `pose` counts them.
@@ -198,6 +209,10 @@ If the character has two eyes, hair keeps beside the face: a fringe that was com
 
 `boxes` are rows of seven numbers as in [NeuralCharacterEngine](https://github.com/DragonLord1998/NeuralCharacterEngine/blob/main/docs/engine.md): x, y, z of the middle, width, height, depth, turn. Give the list once and again when something has moved, not in every picture: a new list wakes the hair.
 
+![Alex's hair in brown locks with loose strands, and one eyebrow from near, hair by hair](docs/hair.jpg)
+
+**Fuller hair.** The strands of a file are a few thousand, combed alike, so each is drawn as thick as three. `createCharacter` puts more and finer ones between them, see `groom.js`: `options.groom = { times: 3, lock: 0.6, wave: 0.0055, stray: 0.018, uneven: 0.24, baby: 700 }` are strands for each one of the file, how much they gather in locks (0 to 1), metres that they wave, the share that stands off, how much shorter some are, and how many short ones grow along the hairline. Where a finger is the pointer `times` is 2, as phones are slower. `groom: false` leaves hair as it is in the file. The guides stay the same, so it moves as before. The strands are the same ones every time.
+
 Hair was combed as it is in the file, and that is how it comes to rest. Four seconds after the character has stopped it stands still and costs nothing any more.
 
 `SkinState` lets heat, cold, wind, water and pressing act over time, for characters without a body model.
@@ -216,6 +231,8 @@ Hair was combed as it is in the file, and that is how it comes to rest. Four sec
 | `skin_maps.js` | height, roughness and shine from a picture: `mapsAt`; `skinMapTextures(device, picture)` lays them down |
 | `relief.js` | the grooves of muscles that pull: `leaning` turns the normal, `reliefTexture(device, { size, data })` lays their picture down |
 | `prints.js` | patterns for fabric, as small pictures made from numbers |
+| `groom.js` | `groom(hair)` makes the hair of a file fuller; no graphics card needed |
+| `brows.js` | eyebrows as hairs, and a picture of skin without painted ones |
 | `bare.js` | the colour of the skin where a suit gives way: `skinUnder` |
 | `eye.wgsl.js`, `hair.wgsl.js`, `fabric.wgsl.js` | the same pattern: surface, ready, lit, around; `dropsShine` in the last one is for the drops that stand on soaked cloth |
 | `hair_moves.wgsl.js` | six compute passes that move hair; `hair_moves.js` runs them |
@@ -298,6 +315,7 @@ This opens a real Chrome without a window; to use one that is installed already:
 - lids cover the eyes of Alex, Sam and a face of numbers when they are closed, leave an open face as it was, and go along when the eyes look up or down; blinks and sleep take the time they should; a ray meets the closed lid in front of the eye; bones may come in another order
 - a character file is read with its picture, marks and hair, and with its shape file, but not with that of another; the shape files in this repo belong to the characters as they are now
 - the shade of hair and of a loose net makes skin darker, not redder, and lies evenly on the neck of Alex
+- the fuller hair of Alex grows only where hair grows in the file; the eyebrows lie on the skin, go with it and are not each other's mirror, and painted ones are gone from the picture while the rest of it stays (`tests/brows.mjs`)
 - a ray that passes beside the ball or beside Alex finds the skin next to it, and the next place if that one is hidden
 - on made-up graphics cards of different speed the picture gets fewer points until it is in time, more when there is time again, and does not go to and fro
 - the picture of a character keeps its colours and still flushes; lashes take the same light from near and from afar
@@ -315,7 +333,7 @@ The relief of muscles costs nothing while none pulls: Alex dry and without hair,
 
 From the request for the file until Alex can be drawn it takes 2.9 s with a shape file and 4.3 s without, for Sam 0.9 and 1.7 s, on the same laptop beside other programs.
 
-To move the hair of Alex, 440 guides with 14,000 strands, takes 1.5 ms on the same card at 60 pictures a second, 1.8 ms at 30, and 1.0 ms when 5,000 strands are left from afar. Below 15 pictures a second it takes longer, which was not measured.
+To move the hair of Alex as it is in the file (`groom: false`), 440 guides with 14,000 strands, takes 1.5 ms on the same card at 60 pictures a second, 1.8 ms at 30, and 1.0 ms when 5,000 strands are left from afar. Below 15 pictures a second it takes longer, which was not measured. The fuller hair of 29 December 2026 has three times the strands; what it takes has not been measured on a real graphics card or a phone yet. The figures for whole characters with hair below are from before it as well.
 
 A character is drawn in two rounds: first only its depth, then its colour, so that skin behind hair and strands behind strands cost no light. Alex with hair, 1600 x 1112 with four samples, on the same card at 1000 MHz: 35 ms instead of 50 for head and shoulders, 18 instead of 25 for the upper half, 10 instead of 13 for the whole body, without the shadow map (the middle of 14 pictures, taken in turns). With all that is described here it is 21, 14 and 8 ms by now.
 
@@ -334,6 +352,7 @@ Dry hair near by is lit at the points of its strands only, and the picture reads
 - Hair does not touch other hair, nor clothes that are not part of the character, nor hands. Furniture is boxes only, the eight nearest, and a pillow has the shape of its box. Only the guides are kept out of the body; a single strand can still cut through a shoulder. Ends that a shoulder holds up may bristle for a moment.
 - Dents move the skin, but do not change how light falls on it.
 - Lashes throw no shadow. Lids move, but cheeks and brows do not go along.
+- Eyebrows throw no shadow either, and there is one shape of them. The painted hairs at the hairline of Alex are still a picture.
 - How much hair shades the skin under it is worked out for hair as it was combed; when it swings aside, its real shadow goes along, but not this softer one.
 - Alex's maps are mirrored: colour, height and roughness are the same on both sides of the face. Only the shine differs.
 - What the maps of the skin cost was not timed on a real graphics card yet.

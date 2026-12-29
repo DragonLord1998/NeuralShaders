@@ -32,7 +32,8 @@ const set = {
   dark: 1.6,
   red: 0.9,
   rough: 0.3,
-  dye: '#241f1c',
+  dye: '#2e1d14',
+  brow: '#48332a',
   stiff: 0.3,
   wind: 0,
   closed: 0,
@@ -45,7 +46,7 @@ const EYE = ['Eye', ['iris', 'Colour'], ['pupil', 'Pupil', 0, 1], ['veins', 'Tir
 const MAPS = ['Maps of the skin', ['maps', 'Bumps, roughness and shine']];
 const LIDS = ['Eyelids', ['closed', 'Closed', 0, 1]];
 const HAIR = ['Hair', ['dark', 'Brown pigment', 0, 8], ['red', 'Red pigment', 0, 4], ['rough', 'Dryness', 0.2, 0.6], ['wet', 'Wet', 0, 1]];
-const LOCKS = ['Hair', ['dye', 'Colour'], ['stiff', 'Stiffness', 0, 1], ['rough', 'Dryness', 0.2, 0.6], ['wind', 'Wind', 0, 6]];
+const LOCKS = ['Hair', ['dye', 'Colour'], ['brow', 'Eyebrows'], ['stiff', 'Stiffness', 0, 1], ['rough', 'Dryness', 0.2, 0.6], ['wind', 'Wind', 0, 6]];
 const LIGHT = [
   'Light',
   ['side', 'Around', -3.14, 3.14],
@@ -84,6 +85,7 @@ const VIEWS = {
   Alex: {
     groups: [MAPS, ...SKIN, EYE, LIDS, LOCKS],
     make: async () => [await loadCharacter(ALEX, { shape: 'shapes/alex.shape', maps: 'maps/alex.jpg' })],
+    dye: '#2e1d14', // the file says nearly black; brown goes with the eyebrows
     cam: { far: 0.72, yaw: 0.35, pitch: 0.02 },
     // role, how far from where its bone begins, distance, and from where
     look: {
@@ -98,7 +100,7 @@ const VIEWS = {
     hint: 'Tap to press the skin, drag to turn. Hair and face react to all the sliders and buttons.',
   },
   Sam: {
-    groups: [...SKIN, EYE, LIDS],
+    groups: [...SKIN, EYE, LIDS, ['Hair', ['brow', 'Eyebrows']]],
     make: async () => [await loadCharacter(SAM, { shape: 'shapes/sam.shape' })],
     cam: { far: 0.85, yaw: 0.35, pitch: 0.02 },
     look: { Face: ['head', [0, 0.08, 0.05], 0.85, 0.35], Whole: ['hips', [0, -0.1, 0], 3.4, 0.35] },
@@ -248,7 +250,7 @@ async function show(name) {
   if (view.look) {
     shown.matrices = poseOf(meshes[0], standing({}, 0));
     lookAt(Object.values(view.look)[0]);
-    if (parts[0].hair) set.dye = parts[0].hairColour;
+    if (parts[0].hair) set.dye = view.dye || parts[0].hairColour;
   }
   if (view.light) Object.assign(set, view.light);
   else if (old?.view.light) Object.assign(set, { side: 0.55, height: 0.6, strength: 1.7 });
@@ -391,7 +393,7 @@ function update(dt) {
     const s = state[k],
       part = parts[k];
     if (shown.touched) {
-      part.look({ ...set, tone: m.tone ?? set.tone });
+      part.look({ ...set, tone: m.tone ?? set.tone, fabric: { brows: { colour: set.brow } } });
       if (shown.view.look) part.eyes({ closed: set.closed, blink: true, within: 0.3 });
       part.hair?.look({ colour: set.dye, rough: set.rough, stiffness: set.stiff });
     }
@@ -553,6 +555,7 @@ addEventListener('drop', async (e) => {
   if (!file) return;
   const url = URL.createObjectURL(file);
   VIEWS.Alex.make = async () => [await loadCharacter(url)];
+  VIEWS.Alex.dye = null;
   await show('Alex');
 });
 
