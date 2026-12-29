@@ -32,7 +32,7 @@ fn hairSeen(i: Out) -> vec4f {
   // From afar one strand stands for several, which differ.
   let chance = select(i.chance, fract(i.chance + 0.37 * floor(1.5 * i.side + 1.5)), hairInfo.soft > 0);
   // Their highlights point in many ways: together they are a wide, weak one, not a dot on each.
-  let s = HairSurface(v, t, out, look.rgb, mix(look.w, max(look.w, 0.62), hairInfo.soft), hairInfo.wet, i.open, mix(chance, 0.5, 0.5 * hairInfo.soft));
+  let s = HairSurface(v, t, out, hairOwn(look.rgb, i.chance), mix(look.w, max(look.w, 0.62), hairInfo.soft), hairInfo.wet, i.open, mix(chance, 0.5, 0.5 * hairInfo.soft));
   let shown = shadowAt(i.at + scene.sun.xyz * (0.005 + 0.005 * hairInfo.soft), i.clip.xy, 0.003 + 0.009 * hairInfo.soft);
   let c = hairAround(s) + hairLit(s, Light(scene.sun.xyz, scene.sunColour.rgb, shown)) + hairLit(s, Light(scene.fill.xyz, scene.fillColour.rgb, i.open)) + hairLit(s, Light(scene.back.xyz, scene.backColour.rgb, i.open));
   return vec4f(finish(c), 1);
@@ -83,7 +83,7 @@ const lightCode =
   // Seen from afar, their highlights point in many ways: together they are a wide, weak one, not a dot on each.
   let rough = mix(look.w, max(look.w, 0.62), hairInfo.soft); let chance = mix(strandChance(s), 0.5, 0.5 * hairInfo.soft); var g: array<vec3f, 2>;
   for (var i = 0; i < 2; i++) {
-    let h = HairSurface(v, t, normalize(up + (f32(i) - 0.5) * across), look.rgb, rough, hairInfo.wet, here.w, chance);
+    let h = HairSurface(v, t, normalize(up + (f32(i) - 0.5) * across), hairOwn(look.rgb, strandChance(s)), rough, hairInfo.wet, here.w, chance);
     g[i] = hairAround(h) + hairLit(h, Light(scene.sun.xyz, scene.sunColour.rgb, shown)) + hairLit(h, Light(scene.fill.xyz, scene.fillColour.rgb, here.w)) + hairLit(h, Light(scene.back.xyz, scene.backColour.rgb, here.w));
   }
   glow[id.x] = vec4u(pack2x16float(g[0].xy), pack2x16float(vec2f(g[0].z, 0)), pack2x16float(g[1].xy), pack2x16float(vec2f(g[1].z, 0)));
@@ -201,7 +201,7 @@ export async function createHair(device, options, given) {
     const d = new ArrayBuffer(48);
     new Uint32Array(d).set([count, points, parts]);
     new Float32Array(d).set([moves ? moves.wet : look.wet, ...head, wide, least, fades], 3);
-    new Uint32Array(d).set([many], 10);
+    new Uint32Array(d).set([many, given.fine ?? count], 10);
     device.queue.writeBuffer(buffer, 0, d);
   };
   const strands = {
@@ -329,14 +329,13 @@ function boxOf(at) {
 const BUNCH = 0.0045; // metres
 function leadsOf({ count, points, at, ledBy, share }) {
   const leads = new Map(),
-    root = (s) => at.subarray(3 * s * points, 3 * s * points + 3);
+    off = (s, t) => Math.sqrt([0, 1, 2].reduce((sum, a) => sum + (at[3 * s * points + a] - at[3 * t * points + a]) ** 2, 0));
   return Uint32Array.from({ length: count }, (_, s) => {
     if (!ledBy) return s;
     const k = [0, 1, 2].reduce((best, j) => (share[3 * s + j] > share[3 * s + best] ? j : best), 0),
-      g = ledBy[3 * s + k],
-      own = root(s);
+      g = ledBy[3 * s + k];
     if (!leads.has(g)) leads.set(g, []);
-    const near = leads.get(g).find((l) => Math.hypot(...root(l).map((v, a) => v - own[a])) < BUNCH);
+    const near = leads.get(g).find((l) => off(l, s) < BUNCH);
     if (near === undefined) leads.get(g).push(s);
     return near ?? s;
   });
