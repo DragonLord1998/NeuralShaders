@@ -53,7 +53,7 @@ cd NeuralShaders
 npm start            # or: python3 -m http.server 8080 --directory ..
 ```
 
-Open <http://localhost:8080/NeuralShaders/> in a browser with WebGPU. Drag to turn, pinch or scroll to come closer, tap to press the skin. "Skin" under "Look at" goes close to Alex's face, and the switch "Bumps, roughness and shine" shows it with and without its maps. If [NeuralCharacterEngine](https://github.com/DragonLord1998/NeuralCharacterEngine) lies next to this folder, its free characters Alex and Sam are there too: they look at you, blink, turn, nod and bend down, so that the hair has something to do. Any other `.glb` character can be dropped onto the page.
+Open <http://localhost:8080/NeuralShaders/> in a browser with WebGPU. Drag to turn, pinch or scroll to come closer, tap to press the skin. "Skin" under "Look at" goes close to Alex's face, and the switch "Bumps, roughness and shine" shows it with and without its maps; under "Skin of Alex" the new skin can be compared with the one before. If [NeuralCharacterEngine](https://github.com/DragonLord1998/NeuralCharacterEngine) lies next to this folder, its free characters Alex and Sam are there too: they look at you, blink, turn, nod and bend down, so that the hair has something to do. Any other `.glb` character can be dropped onto the page.
 
 **A stage for your own demo.** `show/show.js` makes a page with somebody on a floor with a line every metre, light and shadow, a panel for phone, tablet and mouse, and fingers that turn the picture. The demos of [NeuralMotion](https://github.com/DragonLord1998/NeuralMotion/blob/main/demo/main.js) and [NeuralBody](https://github.com/DragonLord1998/NeuralBody/blob/main/demo/main.js) are built on it, and `show/visit.mjs` opens such a page in a real browser and checks it:
 
@@ -75,7 +75,7 @@ The page also needs `show/show.css`.
 ```js
 import { createCharacter, loadCharacter } from './src/index.js';
 
-const mesh = await loadCharacter('alex.glb', { shape: 'shapes/alex.shape', maps: 'maps/alex.jpg' }); // shape spares one or two seconds, maps give it skin of its own; neither is needed
+const mesh = await loadCharacter('alex.glb', { shape: 'shapes/alex.shape', maps: 'maps/alex.jpg', pictures: { skin: 'maps/alex_colour.jpg' }, fine: { url: 'maps/alex_face.jpg', at: [0.609375, 0.2099609375, 0.28125, 0.45703125] } }); // shape spares one or two seconds, maps give it skin of its own, pictures another colour than the file has, fine smaller dots on the front of the face; none is needed
 const character = await createCharacter(device, { format, depth: 'depth24plus', samples: 4 }, mesh);
 character.look({ tone: 0.6, oil: 0.4, iris: '#5b7f8c', hair: '#8a3f1f' }); // tone and hair: null, and they are as the character came
 character.look({ bare: 1 });                     // somebody wears clothes: the suit gives way to skin, all but what always stays covered, see below
@@ -132,9 +132,31 @@ One picture, laid on by the uv of the character, holds three maps. `loadCharacte
 
 From afar bumps become too fine to be seen. What they would scatter is added to the roughness, so that skin does not begin to glitter or turn to plastic.
 
-`maps/alex.jpg` is made by `python tools/skin_maps.py`. Height and roughness are the ones that the character creator of NeuralCharacterEngine has used all along; only the painted eyebrows are taken out, because they had become grooves. **The shine map is made, not scanned:** how the parts of the face differ follows measured skin oil (nose most, then forehead, chin and cheeks), pores and creases shine less, and the oil lies in patches that differ from side to side. How strongly oil turns into shine was set by eye.
+A colour picture of your own goes in with `pictures: { material: url }`, in place of the one in the file (`readCharacter` takes `pictures: { material: bytes }`).
 
-The file has 1.4 MB. On the graphics card the maps take about 50 MB, most of it for the height at 4096 x 2048. Without maps the shader is the one it was before.
+A part of the skin can have far smaller dots, without a larger picture for all the rest: `fine: { url, at: [left, top, wide, high] }` lays one more picture on that part of the uv (`readCharacter` takes `fine: { bytes, at }`). It holds only what the others are too coarse for. Red is height on top of theirs, 128 none. Green is how much lighter the colour is, 128 as it is, and 96 steps more twice as light. It has to end in 128 at its edges; then no border is seen.
+
+![Alex's face before, and with the new skin and its finer front](docs/skin.jpg)
+
+Alex has these, all made by `python tools/alex_maps.py`:
+
+| File | Size | What it is |
+| --- | --- | --- |
+| `maps/alex_colour.jpg` | 4096 x 2048 | colour, without painted brows, as they are hairs now; a picture without them is left as it is at load |
+| `maps/alex.jpg` | 4096 x 2048 | height, roughness and shine |
+| `maps/alex_face.jpg` | 4096 x 3328 | the front of the face, from the hairline to the chin: one dot is 0.05 mm |
+| `maps/4k/alex_face.jpg` | 8192 x 6656 | the same as four tiles of 4096 x 3328 in one picture: 0.03 mm |
+| `maps/before/alex.jpg` | 4096 x 2048 | the maps before these, made by `tools/skin_maps.py` |
+
+**None of it was measured on a person.** Nano Banana 3, an image generator by Google, painted colour, fine height, roughness and shine from Alex's earlier skin picture. The rest is worked out:
+
+- Of the height only what is finer than about 3 mm is kept, as the shape itself is in the mesh. The pores in the roughness come from the height, and so do roughness and shine of the limbs.
+- The tool also writes every map as a picture of its own, 4096 x 4096, for programs like Blender: colour (with and without brows), height, normal, cavity, roughness, shine, melanin, blood, occlusion, thickness, curvature and scatter. Normal and cavity come from the height; melanin and blood from the colour; occlusion, thickness and curvature are computed from the mesh. They are too large for this repo.
+- The front of the face was painted once more in four overlapping pieces of 4544 x 3634, from the picture with its grain blurred away, so that the pores are fresh ones and not the old ones sharpened. `tools/alex_face.py` joins them. Large colour still comes from the picture of the head, so neither seams nor another tone show. The height of the finer part is worked out from its colour: what is darker than the skin around it lies deeper. It writes eight pictures for other programs, four of colour and four of height.
+- One dot is about 0.19 mm wide on the head and 0.6 mm on the body in the pictures for the page, half that in the single maps.
+- The painted crease beside the nose lies 2.5 mm outside the fold of the mesh, in all maps alike.
+
+The renderer reads colour, height, roughness and shine, and works out normals from the height by itself. The three pictures for the page have 3.4 MB together and take some 170 MB on the graphics card. The front of the face at full size has 7 MB and takes some 290 MB by itself, so the demo offers that only where a mouse is the pointer. Without maps the shader is the one it was before.
 
 #### A suit under clothes
 
@@ -397,7 +419,7 @@ Dry hair near by is lit at the points of its strands only, and the picture reads
 - The red flesh in the inner corner of the eye is drawn on the ball and on the skin, it is no lump in the mesh. Skin has no down. When Alex's eyes are closed, the skin above their inner corner is stretched and too dark.
 - The fold beside Alex's nose is shallow in the mesh itself, so some of its shade is still painted.
 - How much hair shades the skin under it is worked out for hair as it was combed; when it swings aside, its real shadow goes along, but not this softer one.
-- Alex's maps are mirrored: colour, height and roughness are the same on both sides of the face. Only the shine differs.
+- The two sides of Alex's face differ in skin, but the hairline and the ears are still nearly each other's mirror, and left and right limbs share one picture.
 - What the maps of the skin cost was not timed on a real graphics card yet.
 - Freckles, moles, scars, beards and make-up are left to a colour map of your own.
 
@@ -435,7 +457,7 @@ The demo uses the two free characters of the series. Their files lie in [NeuralC
 - **Alex**: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), please credit DragonLord1998. The head is a changed version of the head of [GNM](https://github.com/google/GNM) by Google, which is under the Apache License 2.0; whoever passes Alex on has to name that too.
 - **Sam**: CC0, made from the body data of [MakeHuman](https://github.com/makehumancommunity/makehuman).
 
-`shapes/` holds what was worked out from the two, how round, thick and open their skin is, under the same licences, and `maps/alex.jpg` the maps of Alex's skin, a changed version of those in NeuralCharacterEngine (CC BY 4.0, DragonLord1998; made with the help of an image generator). No other character data belongs in this repo; all other shapes here are made from numbers.
+`shapes/` holds what was worked out from the two, how round, thick and open their skin is, under the same licences, and `maps/` the skin of Alex, made from the one in NeuralCharacterEngine (CC BY 4.0, DragonLord1998) with the help of image generators, the newest with Nano Banana 3. No other character data belongs in this repo; all other shapes here are made from numbers.
 
 ## Licence
 

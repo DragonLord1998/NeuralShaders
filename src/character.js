@@ -30,7 +30,7 @@ import { Drips } from './drips.js';
 import { OVALS, freeWay, moveOvals, ovalsOf } from './ovals.js';
 import { leaning, reliefTexture } from './relief.js';
 import { flawTextures, flawsLaid, flawsOf, flawsSeen } from './flaws.js';
-import { skinMapTextures, skinMaps } from './skin_maps.js';
+import { fineTexture, skinMapTextures, skinMaps } from './skin_maps.js';
 import { mayBeBare, outsideCode, skinUnder, underwearOf } from './bare.js';
 
 export const characterCode =
@@ -59,6 +59,7 @@ struct Part { colour: vec4f, more: vec4f, paint: vec4f }   // of fabric: colour,
 @group(1) @binding(11) var surfaceOfSkin: texture_2d<f32>;
 @group(1) @binding(12) var flawColour: texture_2d<f32>;         // moles and the like, see flaws.js
 @group(1) @binding(13) var flawSlopes: texture_2d<f32>;
+@group(1) @binding(14) var fineOfSkin: texture_2d<f32>;         // a part of the skin with smaller dots, see skin_maps.js
 @group(2) @binding(0) var<uniform> part: Part;
 @group(2) @binding(1) var picture: texture_2d<f32>;             // of the colour of this part, or plain white
 ` +
@@ -132,9 +133,9 @@ fn skinThere(i: Out, spot: Spot, colour: vec3f, painted: f32, marks: vec4f, shap
   return skinAround(r) + skinLitBy(r, sunLightOver(spot, sun.g), sun) + skinLitBy(r, fillLight(open), soft) + skinLitBy(r, backLight(open * i.free.x), soft * i.free.x);
 }
 @fragment fn skinShown(i: Out) -> @location(0) vec4f {
-  let spot = spotAt(i); let flaws = flawsAt(i.uv.xy, i.home, look.flaws.x);
-  let colour = textureSample(picture, grainSampler, i.uv.xy).rgb * part.paint.rgb * flaws.tint;
-  var maps = mapsAt(i.uv.xy, i.home, look.scalp.w); maps.rise += flaws.rise; maps.lost += flaws.lost; maps.rough *= flaws.rough;
+  let spot = spotAt(i); let flaws = flawsAt(i.uv.xy, i.home, look.flaws.x); let fine = fineAt(i.uv.xy, i.home, look.scalp.w);
+  let colour = textureSample(picture, grainSampler, i.uv.xy).rgb * part.paint.rgb * flaws.tint * fine.light;
+  var maps = mapsAt(i.uv.xy, i.home, look.scalp.w); maps.rise += flaws.rise + fine.rise; maps.lost += flaws.lost + fine.lost; maps.rough *= flaws.rough;
   return vec4f(finish(skinThere(i, spot, colour, part.paint.w, i.marks, i.shape, maps)), 1);
 }
 
@@ -342,6 +343,7 @@ const LOOK = {
    options.lips = false: leaves lips as thin and as dark as the file has them, see lips.js.
    options.brows = false: leaves out the eyebrows that a face with two eyes is given, see brows.js, and leaves those that are painted on it.
    maps: { bytes, type } or an image: height, roughness and shine of its skin in one picture, laid on by uv, see skin_maps.js
+   fine: { bytes, type, at: [left, top, wide, high] }: a part of its uv with smaller dots on top of these and of its colour, see skin_maps.js
    options.flaws: what makes skin real, on a face with two eyes and uv, see flaws.js: { seed, freckles, pores, vessels }, the last three say how many; false: none.
    options.lashes = 'even': the lashes of the file as they are, else they are made finer and uneven, with shorter ones in between, see lashes.js.
    options.lids = false: leaves out the eyelids that a face without moving ones is given, see lids.js; then eyes() does nothing.
@@ -525,6 +527,10 @@ export async function createCharacter(device, options, given) {
     mesh.maps && mesh.uv?.length
       ? await skinMapTextures(device, mesh.maps).catch((error) => (console.warn(`the maps of the skin are left out: ${error.message}`), null))
       : null;
+  const fine =
+    mesh.fine && mesh.uv?.length
+      ? await fineTexture(device, mesh.fine).catch((error) => (console.warn(`the finer part of the skin is left out: ${error.message}`), null))
+      : null;
   // Flaws are painted for this face, on a picture of their own.
   let flaws = null;
   if (options.flaws !== false && face && mesh.uv?.length) {
@@ -588,6 +594,7 @@ export async function createCharacter(device, options, given) {
       { binding: 11, visibility: F, texture: {} },
       { binding: 12, visibility: F, texture: {} },
       { binding: 13, visibility: F, texture: {} },
+      { binding: 14, visibility: F, texture: {} },
     ],
   });
   const partLayout = device.createBindGroupLayout({
@@ -622,6 +629,7 @@ export async function createCharacter(device, options, given) {
         (maps?.surface || white.texture).createView(),
         (flaws?.colour || white.texture).createView(),
         (flaws?.slopes || white.texture).createView(),
+        (fine || white.texture).createView(),
       ].map((resource, binding) => ({ binding, resource })),
     });
   const smooth = { picture: reliefTexture(device, { size: 1, data: new Int8Array(4) }), tense: filled(device, new Float32Array(1), U.STORAGE) };
@@ -661,6 +669,7 @@ export async function createCharacter(device, options, given) {
     const constants = { ...given };
     if (entryPoint === 'skinShown') {
       if (maps) constants.MAPPED = 1;
+      if (fine) Object.assign(constants, { FINE: 1 }, Object.fromEntries('LTWH'.split('').map((side, k) => [`FINE_${side}`, mesh.fine.at[k]])));
       if (flaws) Object.assign(constants, { FLAWED: 1 }, Object.fromEntries('LTWH'.split('').map((side, k) => [`FLAW_${side}`, flaws.box[k]])));
     }
     return device.createRenderPipelineAsync({
@@ -675,7 +684,7 @@ export async function createCharacter(device, options, given) {
       fragment: {
         module: code,
         entryPoint,
-        constants: only(constants, 'RELIEF', 'MIRRORED', 'MAPPED', 'FLAWED', 'FLAW_L', 'FLAW_T', 'FLAW_W', 'FLAW_H'),
+        constants: only(constants, 'RELIEF', 'MIRRORED', 'MAPPED', 'FLAWED', 'FLAW_L', 'FLAW_T', 'FLAW_W', 'FLAW_H', 'FINE', 'FINE_L', 'FINE_T', 'FINE_W', 'FINE_H'),
         targets: [{ format, ...(vertex === 'body' ? {} : { blend: over }), writeMask: deep ? 0 : GPUColorWrite.ALL }],
       },
       primitive: { cullMode },
@@ -1006,7 +1015,7 @@ export async function createCharacter(device, options, given) {
       for (const r of [smooth, relief]) for (const part of [r?.picture, r?.tense]) part?.destroy();
       under.destroy();
       for (const t of Object.values(maps || {})) t.destroy();
-      for (const t of [flaws?.colour, flaws?.slopes]) t?.destroy();
+      for (const t of [flaws?.colour, flaws?.slopes, fine]) t?.destroy();
       for (const t of textures) if (t.own) t.texture.destroy();
       for (const b of Object.values(buffers)) b.destroy();
       for (const p of parts) for (const b of [p.uniform, ...(p.memory || [])]) b?.destroy();

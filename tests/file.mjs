@@ -111,7 +111,7 @@ const asked = async (answers) => {
     if (now === 'breaks') return { ok: true, status: 200, arrayBuffer: () => Promise.reject(TypeError('network error')) };
     return { ok: now === 200, status: now, statusText: 'told', arrayBuffer: async () => (url === 'a.glb' ? file : shape) };
   };
-  const mesh = await loadCharacter('a.glb', { shape: 'a.shape', maps: answers['a.jpg'] && 'a.jpg' }).catch((error) => error);
+  const mesh = await loadCharacter('a.glb', { shape: 'a.shape', maps: answers['a.jpg'] && 'a.jpg', pictures: answers['skin.jpg'] && { skin: 'skin.jpg' }, fine: answers['near.jpg'] && { url: 'near.jpg', at: [0, 0, 0.5, 0.5] } }).catch((error) => error);
   Object.assign(globalThis, { fetch, setTimeout });
   console.warn = warn;
   return { mesh, turns, waited: `${waited}`, said };
@@ -123,7 +123,11 @@ const asked = async (answers) => {
     gone = await asked({ 'a.glb': [404], 'a.shape': [] }),
     noShape = await asked({ 'a.glb': [], 'a.shape': [404] }),
     mapped = await asked({ 'a.glb': [], 'a.shape': [], 'a.jpg': [] }),
-    noMaps = await asked({ 'a.glb': [], 'a.shape': [], 'a.jpg': [404] });
+    noMaps = await asked({ 'a.glb': [], 'a.shape': [], 'a.jpg': [404] }),
+    dyed = await asked({ 'a.glb': [], 'a.shape': [], 'skin.jpg': [] }),
+    undyed = await asked({ 'a.glb': [], 'a.shape': [], 'skin.jpg': [404] }),
+    near = await asked({ 'a.glb': [], 'a.shape': [], 'near.jpg': [] }),
+    notNear = await asked({ 'a.glb': [], 'a.shape': [], 'near.jpg': [404] });
   check(
     busy.mesh.shape && busy.turns['a.glb'] === 4 && busy.waited === '0.5,1.5,4' && shapeBusy.mesh.shape && shapeBusy.waited === '0.5,1.5',
     `a busy server is asked again, for the character and for its shape: after ${busy.waited} s`,
@@ -131,6 +135,14 @@ const asked = async (answers) => {
   check(
     mapped.mesh.maps?.bytes && !busy.mesh.maps && noMaps.mesh.points && !noMaps.mesh.maps && noMaps.said.length === 1,
     `the maps of the skin come along, and without them the character comes all the same: ${noMaps.said[0]}`,
+  );
+  check(
+    dyed.mesh.pictures.skin.bytes.byteLength === shape.byteLength && `${undyed.mesh.pictures.skin.bytes}` === `${photo}` && undyed.said.length === 1,
+    `another colour picture takes the place of the one in the file, and if it does not come, that one stays: ${undyed.said[0]}`,
+  );
+  check(
+    near.mesh.fine?.at[2] === 0.5 && near.mesh.fine.bytes.byteLength === shape.byteLength && notNear.mesh.points && !notNear.mesh.fine && notNear.said.length === 1,
+    `a finer part of the skin comes along with its place, and without it the character comes all the same: ${notNear.said[0]}`,
   );
   check(down.mesh.message === 'a.glb: 503 told' && down.turns['a.glb'] === 4, `after three more tries it is given up: ${down.mesh.message}`);
   check(

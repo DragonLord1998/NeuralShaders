@@ -12,7 +12,9 @@ import { Stage } from './stage.js';
 
 const ENGINE = new URL('../../NeuralCharacterEngine/examples/', import.meta.url),
   SHAPES = new URL('../shapes/', import.meta.url),
-  MAPS = { alex: new URL('../maps/alex.jpg', import.meta.url) };
+  MAPS = { alex: new URL('../maps/alex.jpg', import.meta.url) },
+  COLOURS = { alex: new URL('../maps/alex_colour.jpg', import.meta.url) },
+  FACES = { alex: { url: new URL('../maps/alex_face.jpg', import.meta.url), at: [0.609375, 0.2099609375, 0.28125, 0.45703125] } }; // see tools/alex_face.py
 
 export const el = (tag, set = {}, ...inside) => {
   const e = Object.assign(document.createElement(tag), set);
@@ -149,8 +151,8 @@ class Show {
         if (must) throw Error(`${String(at).split('/').pop()} could not be loaded. It lies in NeuralCharacterEngine, which has to stand beside this folder.`);
         return null;
       },
-      [file, shape, maps] = await Promise.all([get(own ? new URL(`${name}.glb`, ENGINE) : name), own ? get(new URL(`${name}.shape`, SHAPES), false) : null, MAPS[name] ? get(MAPS[name], false) : null]),
-      mesh = readCharacter(file, { shape, maps }),
+      [file, shape, maps, skin, face] = await Promise.all([get(own ? new URL(`${name}.glb`, ENGINE) : name), own ? get(new URL(`${name}.shape`, SHAPES), false) : null, MAPS[name] ? get(MAPS[name], false) : null, COLOURS[name] ? get(COLOURS[name], false) : null, FACES[name] ? get(FACES[name].url, false) : null]),
+      mesh = readCharacter(file, { shape, maps, pictures: skin ? { skin } : {}, fine: face && { bytes: face, at: FACES[name].at } }),
       drawing = await createCharacter(this.stage.device, this.stage.options, mesh);
     return { mesh, drawing, file };
   }
