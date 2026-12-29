@@ -50,6 +50,8 @@ const FLAWS = ['Imperfections', ['flaws', 'Moles, freckles, wrinkles', 0, 1]];
 const LIDS = ['Eyelids', ['closed', 'Closed', 0, 1], ['lidShade', 'Shade on the eyes', 0, 1.5]];
 const HAIR = ['Hair', ['dark', 'Brown pigment', 0, 8], ['red', 'Red pigment', 0, 4], ['rough', 'Dryness', 0.2, 0.6], ['wet', 'Wet', 0, 1]];
 const LOCKS = ['Hair', ['dye', 'Colour'], ['brow', 'Eyebrows'], ['stiff', 'Stiffness', 0, 1], ['rough', 'Dryness', 0.2, 0.6], ['wind', 'Wind', 0, 6]];
+// for a face: one lamp from above and beside it, and little else, so that brow, nose and chin throw shade
+const PORTRAIT = { side: 0.7, height: 0.88, strength: 2.2, room: 0.2 };
 const LIGHT = [
   'Light',
   ['side', 'Around', -3.14, 3.14],
@@ -73,7 +75,7 @@ const VIEWS = {
     groups: SKIN,
     make: () => [ear()],
     cam: { far: 0.19, ...turned(0.35) },
-    light: { side: 2.75, height: 0.35, strength: 2.4 },
+    light: { side: 2.75, height: 0.35, strength: 2.4, room: 0.32 },
     hint: 'A thin, curved sheet with the lamp behind it. Tap to press.',
   },
   Eye: { groups: [EYE], make: () => [ball(0.012, 'eyes')], cam: { far: 0.062, ...turned(0.25) }, hint: 'Look at the iris from the side.' },
@@ -88,6 +90,7 @@ const VIEWS = {
   Alex: {
     groups: [FLAWS, MAPS, ...SKIN, EYE, LIDS, LOCKS],
     make: async () => [await loadCharacter(ALEX, { shape: 'shapes/alex.shape', maps: 'maps/alex.jpg' })],
+    light: PORTRAIT,
     dye: '#2e1d14', // the file says nearly black; brown goes with the eyebrows
     cam: { far: 0.72, yaw: 0.35, pitch: 0.02 },
     // role, how far from where its bone begins, distance, and from where
@@ -105,6 +108,7 @@ const VIEWS = {
   Sam: {
     groups: [FLAWS, ...SKIN, EYE, LIDS, ['Hair', ['brow', 'Eyebrows']]],
     make: async () => [await loadCharacter(SAM, { shape: 'shapes/sam.shape' })],
+    light: PORTRAIT,
     cam: { far: 0.85, yaw: 0.35, pitch: 0.02 },
     look: { Face: ['head', [0, 0.08, 0.05], 0.85, 0.35], Whole: ['hips', [0, -0.1, 0], 3.4, 0.35] },
     hint: 'The other free character: no picture, all of its skin comes from numbers.',
@@ -256,7 +260,7 @@ async function show(name) {
     if (parts[0].hair) set.dye = view.dye || parts[0].hairColour;
   }
   if (view.light) Object.assign(set, view.light);
-  else if (old?.view.light) Object.assign(set, { side: 0.55, height: 0.6, strength: 1.7 });
+  else if (old?.view.light) Object.assign(set, { side: 0.55, height: 0.6, strength: 1.7, room: 0.32 });
   $('hint').textContent = view.hint;
   for (const b of $('views').children) b.ariaPressed = b.textContent === name;
   history.replaceState(null, '', `#${encodeURIComponent(name)}`);

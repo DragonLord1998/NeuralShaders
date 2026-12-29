@@ -180,6 +180,12 @@ Where the moles, spots and marks are, how large and how dark, are choices of tas
 
 What to change was found by letting Nano Banana and GPT Image turn a picture of this renderer into a photo, and looking at the difference. Nothing of those pictures is in this repo.
 
+#### Light on a face
+
+In the demo Alex and Sam now stand under one lamp from above and beside them, with little light from the room, so that brow, nose, lips and chin throw shade. `light` and the sliders under "Light" still set it; the other views keep the light they had.
+
+A lamp is no point, so on skin the edge of a shadow gets wider the further away the thing is that throws it, 2.4 to 12 mm (`shadowWidth` in `room.wgsl.js`). Loose hair makes a soft veil on the neck instead of blotches, and what touches the skin still throws a crisp shadow. For a picture filled with skin this took 7 % more time with a software renderer; on a graphics card it is not measured. Clothes, eyes and hair have the edge they had.
+
 #### The crease beside the nose
 
 On Alex's picture the shade beside the nose was painted some 2.5 mm further out than the fold that the face has, so it was seen as a red ring on the cheek. `nose.js` looks for such a dark line when the picture is loaded. If it is there, the places on the pictures move, so that colour, height, roughness and shine come to lie in the fold together, and half of the painted shade goes, because the light of the scene shades the fold itself. The files stay as they are, and a face without such a line, as Sam's, is left alone. The numbers in it are Alex's. `createCharacter(device, { nose: false, ... }, mesh)` leaves it all as painted.

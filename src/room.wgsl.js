@@ -1,5 +1,6 @@
 // The scene that every part of the kit draws in: camera, one main light with shadows, a cool one from the front, one from behind, and light from everywhere.
 // Replace it by your own: the other files only need aroundSoft, aroundMirror and, for finished pictures, finish.
+export const REACH = 6; // metres towards the light from where others still throw their shadow on a part, see stage.js
 export const room = /* wgsl */ `
 struct Scene {
   view: mat4x4f, shadow: mat4x4f,
@@ -9,6 +10,7 @@ struct Scene {
   back: vec4f, backColour: vec4f,
   around: vec4f,                    // w: 1 leaves the colour linear, 0 makes it ready for the screen
 }
+const LAMP_WIDE = 0.10;   // how wide the main lamp is, seen from the skin, as a share of how far away it is
 fn finish(colour: vec3f) -> vec3f {
   if (scene.around.w > 0.5) { return colour; }
   // Bright skin rolls off gently, as on film, mostly all three colours together, so that it stays the colour of skin.
@@ -39,20 +41,35 @@ fn shadowSpread(at: vec3f, pixel: vec2f, soft: f32, wider: vec3f) -> vec3f {
   let p = scene.shadow * vec4f(at, 1);
   if (any(abs(p.xy) > vec2f(0.985)) || p.z > 1) { return vec3f(1); }
   let uv = p.xy * vec2f(0.5, -0.5) + 0.5; let size = f32(textureDimensions(shadowMap).x);
-  let reach = max(soft / scene.sun.w, 1.5 / size);
+  let reach = max(soft / scene.sun.w, 1.5 / size); let sparse = soft > 0.005 && any(wider != vec3f(0));   // a wide edge on skin, perhaps under single hairs
   let turn = 6.2832 * fract(52.9829 * fract(dot(pixel, vec2f(0.06711056, 0.00583715))));
-  // Fully lit or fully dark all around, as most places are: five looks tell. Only the edge of a shadow gets more.
+  // Fully lit or fully dark all around, as most places are: five looks tell. Only the edge of a shadow gets more, and a wide one on skin, where five looks may all hit or all miss single hairs.
   var sum = textureSampleCompareLevel(shadowMap, nearer, uv, p.z);
   for (var i = 0; i < 4; i++) { sum += textureSampleCompareLevel(shadowMap, nearer, uv + reach * vec2f(f32(i & 1) * 2 - 1, f32(i >> 1) * 2 - 1), p.z); }
-  if (sum < 0.001) { return vec3f(0); }
-  if (sum > 4.999) { return vec3f(1); }
+  if (sum < 0.001 && !sparse) { return vec3f(0); }
+  if (sum > 4.999 && !sparse) { return vec3f(1); }
   var all = vec3f(0); var way = vec2f(cos(turn), sin(turn));
-  for (var i = 0; i < 16; i++) {
-    let far = (f32(i) + 0.5) / 16;
+  let many = select(16, 28, sparse);
+  for (var i = 0; i < many; i++) {
+    let far = (f32(i) + 0.5) / f32(many);
     all += (1 + wider * (2 * far - 1)) * textureSampleCompareLevel(shadowMap, nearer, uv + sqrt(far) * reach * way, p.z);
     way = vec2f(-0.737368 * way.x - 0.675491 * way.y, 0.675491 * way.x - 0.737368 * way.y);   // on by the golden angle
   }
-  return all / 16;
+  return all / f32(many);
+}
+// A lamp is no point: what stands far from the skin throws a wider edge than what touches it. How wide it is here, in metres, no less than soft. So the shadow of
+// loose hair on the neck is an even veil, and that of the lower lip stays crisp.
+fn shadowWidth(at: vec3f, pixel: vec2f, soft: f32) -> f32 {
+  if (scene.sunColour.w < 0.5) { return soft; }
+  let p = scene.shadow * vec4f(at, 1); if (any(abs(p.xy) > vec2f(0.97)) || p.z > 1) { return soft; }
+  let size = vec2f(textureDimensions(shadowMap)); let uv = p.xy * vec2f(0.5, -0.5) + 0.5; let reach = 0.010 / scene.sun.w;
+  let turn = 6.2832 * fract(52.9829 * fract(dot(pixel, vec2f(0.06711056, 0.00583715)))); var way = vec2f(cos(turn), sin(turn)); var off = 0.0; var hits = 0.0;
+  for (var i = 0; i < 10; i++) {
+    let before = p.z - textureLoad(shadowMap, vec2i((uv + sqrt((f32(i) + 0.5) / 10) * reach * way) * size), 0);
+    if (before > 0) { off += before; hits += 1; }
+    way = vec2f(-0.737368 * way.x - 0.675491 * way.y, 0.675491 * way.x - 0.737368 * way.y);
+  }
+  return clamp(LAMP_WIDE * off / max(hits, 1) * (scene.sun.w + ${REACH}), soft, 0.012);
 }
 // For skin: on the side away from the light, what counts is whether the light reaches the other side of the flesh.
 fn shadowThrough(at: vec3f, n: vec3f, thick: f32, pixel: vec2f) -> f32 {
@@ -63,8 +80,8 @@ fn shadowThrough(at: vec3f, n: vec3f, thick: f32, pixel: vec2f) -> f32 {
 }
 // The same in three colours. In skin red light spreads further than green, so it reaches into a shadow, and light that creeps round an edge of the body is red.
 fn shadowInSkin(at: vec3f, n: vec3f, thick: f32, pixel: vec2f) -> vec3f {
-  let wider = vec3f(0.7, 0, -0.1); let c = dot(n, scene.sun.xyz); let front = smoothstep(-0.12, 0.05, c); var sum = vec3f(0);
-  if (front > 0) { sum += pow(vec3f(front), vec3f(0.80, 0.97, 1.03)) * shadowSpread(at + n * 0.0025, pixel, 0.0024, wider); }
+  let wider = vec3f(0.7, 0, -0.1); let lit = at + n * 0.0025; let c = dot(n, scene.sun.xyz); let front = smoothstep(-0.12, 0.05, c); var sum = vec3f(0);
+  if (front > 0) { sum += pow(vec3f(front), vec3f(0.80, 0.97, 1.03)) * shadowSpread(lit, pixel, shadowWidth(lit, pixel, 0.0024), wider); }
   if (front < 1 && thick < 0.05) { sum += (1 - front) * shadowSpread(at - n * (thick + 0.004), pixel, 0.0024, wider); }
   return min(sum, vec3f(1));
 }
