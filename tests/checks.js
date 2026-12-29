@@ -637,6 +637,45 @@ export async function run(print) {
     );
     part.destroy();
   }
+  // maps of the skin: height, roughness and shine in one picture
+  {
+    const round = ball(0.03),
+      uv = Float32Array.from({ length: 2 * (round.points.length / 3) }, (_, i) => 0.5 + round.points[3 * (i >> 1) + (i & 1)] / 0.06),
+      frame = { light: { to: [0.5, 0.3, 0.8] } },
+      drawn = async (of, high = 0.07, look = {}) => {
+        const size = 512,
+          maps = of && new OffscreenCanvas(size, size);
+        if (maps) {
+          const dots = new ImageData(size, size);
+          for (let i = 0; i < size * size; i++) dots.data.set([...of(i % size, Math.floor(i / size)), 255], 4 * i);
+          maps.getContext('2d').putImageData(dots, 0, 0);
+        }
+        const part = await kit.createCharacter(device, OPTIONS, { ...round, uv, ...(maps ? { maps } : {}) });
+        part.look({ pores: 1, ...look });
+        const seen = await picture([part], frameOf({ high, ...frame }));
+        part.destroy();
+        return seen;
+      },
+      apart = (a, b) => a.reduce((most, v, i) => Math.max(most, Math.abs(v - b[i])), 0),
+      none = await drawn(null),
+      ordinary = await drawn(() => [128, 149, 128]),
+      smooth = await drawn(() => [128, 90, 128]),
+      dull = await drawn(() => [128, 149, 0]),
+      strong = await drawn(() => [128, 149, 230]),
+      ridges = (x) => [32 + 12 * Math.abs((x % 32) - 16), 149, 128],
+      ridged = await drawn(ridges),
+      off = await drawn(ridges, 0.07, { maps: 0 });
+    const [plain, smoother, duller, stronger] = [none, smooth, dull, strong].map((p) => measured(p));
+    check(
+      apart(none, ordinary) < 0.004 && apart(none, off) < 0.004,
+      `maps of ordinary skin change nothing (${f(apart(none, ordinary), 4)} at most), nor do others that are switched off (${f(apart(none, off), 4)})`,
+    );
+    check(
+      smoother.most > 1.1 * plain.most && duller.most < plain.most && stronger.most > plain.most && duller.light < plain.light,
+      `a map makes skin shine more where it is smooth (brightest place ${f(smoother.most, 2)} against ${f(plain.most, 2)}), less or more where it says so (${f(duller.most, 2)} and ${f(stronger.most, 2)})`,
+    );
+    check(measured(ridged).fine > 1.5 * plain.fine, `its height shows as relief: ${f(100 * measured(ridged).fine, 1)} % from place to place against ${f(100 * plain.fine, 1)} %`);
+  }
   // A suit that gives way: the upper half of the ball wears it, and what always stays covered begins 12 mm above the middle.
   {
     const round = ball(0.03),

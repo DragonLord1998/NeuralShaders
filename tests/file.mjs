@@ -111,7 +111,7 @@ const asked = async (answers) => {
     if (now === 'breaks') return { ok: true, status: 200, arrayBuffer: () => Promise.reject(TypeError('network error')) };
     return { ok: now === 200, status: now, statusText: 'told', arrayBuffer: async () => (url === 'a.glb' ? file : shape) };
   };
-  const mesh = await loadCharacter('a.glb', { shape: 'a.shape' }).catch((error) => error);
+  const mesh = await loadCharacter('a.glb', { shape: 'a.shape', maps: answers['a.jpg'] && 'a.jpg' }).catch((error) => error);
   Object.assign(globalThis, { fetch, setTimeout });
   console.warn = warn;
   return { mesh, turns, waited: `${waited}`, said };
@@ -121,10 +121,16 @@ const asked = async (answers) => {
     shapeBusy = await asked({ 'a.glb': [], 'a.shape': ['breaks', 500] }),
     down = await asked({ 'a.glb': Array(9).fill(503), 'a.shape': [] }),
     gone = await asked({ 'a.glb': [404], 'a.shape': [] }),
-    noShape = await asked({ 'a.glb': [], 'a.shape': [404] });
+    noShape = await asked({ 'a.glb': [], 'a.shape': [404] }),
+    mapped = await asked({ 'a.glb': [], 'a.shape': [], 'a.jpg': [] }),
+    noMaps = await asked({ 'a.glb': [], 'a.shape': [], 'a.jpg': [404] });
   check(
     busy.mesh.shape && busy.turns['a.glb'] === 4 && busy.waited === '0.5,1.5,4' && shapeBusy.mesh.shape && shapeBusy.waited === '0.5,1.5',
     `a busy server is asked again, for the character and for its shape: after ${busy.waited} s`,
+  );
+  check(
+    mapped.mesh.maps?.bytes && !busy.mesh.maps && noMaps.mesh.points && !noMaps.mesh.maps && noMaps.said.length === 1,
+    `the maps of the skin come along, and without them the character comes all the same: ${noMaps.said[0]}`,
   );
   check(down.mesh.message === 'a.glb: 503 told' && down.turns['a.glb'] === 4, `after three more tries it is given up: ${down.mesh.message}`);
   check(
