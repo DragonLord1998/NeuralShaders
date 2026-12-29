@@ -78,11 +78,26 @@ function wildOf(lashes, middles) {
       });
       return best;
     };
+  // Two eyes: towards the inner corner lashes get rarer and shorter, and beside it nothing grows. inside: 0 there, 1 from 5 mm on
+  const xs = ends.map((e) => e.root[0]),
+    centre = (Math.min(...xs) + Math.max(...xs)) / 2,
+    first = Math.min(...xs.map((v) => Math.abs(v - centre))),
+    inside = xs.map((v) => (first > 0.008 ? Math.min(1, (Math.abs(v - centre) - first) / 0.005) : 1));
+  // The stumps that files have there go as well.
+  const long = middles.map((c) => Math.hypot(...c.at(-1).map((v, a) => v - c[0][a]))),
+    stump = long.map((v, l) => {
+      let most = 0;
+      ends.forEach(({ root, way }, k) => {
+        if (Math.hypot(...root.map((r, a) => r - ends[l].root[a])) < 0.02 && way.reduce((sum, w, a) => sum + w * ends[l].way[a], 0) > 0) most = Math.max(most, long[k]);
+      });
+      return v < 0.3 * most;
+    });
   return lashes.flatMap((_, l) => {
+    if (stump[l] || chance() > 0.1 + 1.2 * inside[l]) return [];
     const lock = leads[l] ? l : beside(l, (k) => leads[k]);
     return [
-      { a: l, b: lock, from: 0, to: 0.25 + 0.6 * chance(), long: 0.66 + 0.34 * chance() ** 0.7, thin: 0.5 + 0.22 * chance() },
-      { a: l, b: beside(l, () => true), from: 0.5, to: 0.1 + 0.8 * chance(), long: 0.42 + 0.4 * chance(), thin: 0.36 + 0.2 * chance() },
+      { a: l, b: lock, from: 0, to: 0.45 + 0.5 * chance(), long: (0.66 + 0.34 * chance() ** 0.7) * (0.45 + 0.55 * inside[l]), thin: 0.44 + 0.2 * chance() },
+      { a: l, b: beside(l, () => true), from: 0.5, to: 0.1 + 0.8 * chance(), long: (0.42 + 0.4 * chance()) * (0.45 + 0.55 * inside[l]), thin: 0.36 + 0.2 * chance() },
     ];
   });
 }

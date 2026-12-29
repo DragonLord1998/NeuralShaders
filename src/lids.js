@@ -289,11 +289,14 @@ export class Blink {
 }
 
 /* How the open lids lie over the eyeballs, written to marks (four numbers for each point of an eye): metres to the upper lid and to the lower one, below 0 under them, how near the inner
-   corner and the outer one are, 0 to 1. mesh: { points, faces }, skins and eyes: their parts, face: { at, apart } */
+   corner and the outer one are: 1 in it, 0 where the white is free of it, and on beyond both, so that it can be read between two points. mesh: { points, faces }, skins and eyes: their parts,
+   face: { at, apart }
+   Gives follow(turns): the eyes turn, the lids do not. turns(i): 12 numbers, how the bone of point i stands to the head, or null. False if no eye has turned since. */
 export function underLids({ points: x, faces }, skins, eyes, face, marks) {
   const front = frontOf({ points: x, faces }, skins, face, { wide: 1, low: -0.35, high: 0.35 }),
     step = 0.00025,
-    far = 0.016;
+    far = 0.016,
+    balls = [];
   const covered = (px, py, z) => {
     const hit = front.find(px, py);
     return hit && hit.of.reduce((s, i, k) => s + hit.shares[k] * x[3 * i + 2], 0) > z;
@@ -310,37 +313,55 @@ export function underLids({ points: x, faces }, skins, eyes, face, marks) {
         behind = hi[2] - R;
       const z = (px, py) => behind + Math.sqrt(Math.max(0, R * R - (px - mid[0]) ** 2 - (py - mid[1]) ** 2)); // the front of the ball
       // The gap between the lids at each place across, and where it ends.
-      const gap = new Map(),
-        gapAt = (px) => {
-          const key = Math.round((px - mid[0]) / step);
-          if (!gap.has(key)) {
-            const at = mid[0] + key * step;
-            let best = null,
-              from = null;
-            for (let py = mid[1] - R; py <= mid[1] + R; py += step) {
-              const free = !covered(at, py, z(at, py) - 0.0004);
-              if (free && from === null) from = py;
-              if ((!free || py + step > mid[1] + R) && from !== null) {
-                if (!best || py - from > best[1] - best[0]) best = [from, py];
-                from = null;
-              }
-            }
-            gap.set(key, best && best[1] - best[0] > 0.0006 ? best : null);
+      const gapAt = (px) => {
+        let best = null,
+          from = null;
+        for (let py = mid[1] - R; py <= mid[1] + R; py += step) {
+          const free = !covered(px, py, z(px, py) - 0.0004);
+          if (free && from === null) from = py;
+          if ((!free || py + step > mid[1] + R) && from !== null) {
+            if (!best || py - from > best[1] - best[0]) best = [from, py];
+            from = null;
           }
-          return gap.get(key);
-        };
-      let [inner, outer] = [0, 0];
-      while (inner < R && gapAt(mid[0] - side * (inner + step))) inner += step;
-      while (outer < R && gapAt(mid[0] + side * (outer + step))) outer += step;
-      for (const i of ball) {
-        const [px, py] = [x[3 * i], x[3 * i + 1]],
-          out = (px - mid[0]) * side,
-          g = gapAt(mid[0] + side * Math.min(outer, Math.max(-inner, out))) || [mid[1], mid[1]];
+        }
+        return best && best[1] - best[0] > 0.0006 ? best : null;
+      };
+      const gaps = [[], []]; // inwards and outwards
+      gaps.forEach((list, way) => {
+        for (let k = 0; k * step < R; k++) {
+          const g = gapAt(mid[0] + (way ? side : -side) * k * step);
+          if (!g) break;
+          list.push(g);
+        }
+      });
+      const [inner, outer] = gaps.map((list) => Math.max(0, list.length - 1) * step);
+      const mark = (i, px, py) => {
+        const out = (px - mid[0]) * side,
+          list = gaps[out < 0 ? 0 : 1],
+          k = Math.min(Math.max(0, list.length - 1), Math.abs(out) / step),
+          [a, b] = [list[Math.floor(k)], list[Math.ceil(k)]],
+          g = a ? a.map((v, e) => v + (b[e] - v) * (k - Math.floor(k))) : [mid[1], mid[1]];
         marks[4 * i] = Math.min(far, Math.max(-far, g[1] - py));
         marks[4 * i + 1] = Math.min(far, Math.max(-far, py - g[0]));
-        marks[4 * i + 2] = Math.min(1, Math.max(0, 1 - (inner + out) / 0.0055));
-        marks[4 * i + 3] = Math.min(1, Math.max(0, 1 - (outer - out) / 0.0065));
-      }
+        marks[4 * i + 2] = 1 - (inner + out) / 0.0055;
+        marks[4 * i + 3] = 1 - (outer - out) / 0.0065;
+      };
+      for (const i of ball) mark(i, x[3 * i], x[3 * i + 1]);
+      balls.push({ ball, mark, last: null });
     }
   }
+  return (turns) => {
+    let moved = false;
+    for (const b of balls) {
+      const m = turns(b.ball[0]);
+      if (!m || (b.last || [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]).every((v, k) => Math.abs(v - m[k]) < 1e-4)) continue;
+      b.last = Array.from(m);
+      moved = true;
+      for (const i of b.ball) {
+        const [px, py, pz] = [x[3 * i], x[3 * i + 1], x[3 * i + 2]];
+        b.mark(i, m[0] * px + m[1] * py + m[2] * pz + m[3], m[4] * px + m[5] * py + m[6] * pz + m[7]);
+      }
+    }
+    return moved;
+  };
 }

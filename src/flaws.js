@@ -146,13 +146,13 @@ const SHADES = [
   // points, half as wide as, how strong, colour: the hollow beside the nose, thin skin under the lid, its red rim, the fold above, the outer corner
   [
     [
-      [12.5, 5],
-      [16, 11.5],
+      [13, 7],
+      [16, 12],
       [22, 16.8],
     ],
-    5.2,
-    0.8,
-    [0.74, 0.62, 0.7],
+    5.6,
+    1,
+    [0.5, 0.44, 0.55],
   ],
   [
     [
@@ -161,21 +161,22 @@ const SHADES = [
       [33, 10],
       [38, 6.5],
     ],
-    4.6,
-    0.6,
-    [0.79, 0.67, 0.76],
+    4.8,
+    0.85,
+    [0.58, 0.5, 0.6],
   ],
   [
     [
-      [16.5, 4],
-      [21, 6],
+      [19.5, 5],
+      [22.5, 6.2],
       [28, 6.6],
       [35, 5.2],
       [38, 3],
     ],
     1.5,
     0.7,
-    [0.98, 0.62, 0.6],
+    [0.98, 0.68, 0.7],
+    0.6,
   ],
   [
     [
@@ -183,9 +184,9 @@ const SHADES = [
       [15.2, -5.5],
       [20, -8.2],
     ],
-    4.4,
+    4.2,
     0.75,
-    [0.76, 0.6, 0.58],
+    [0.74, 0.58, 0.56],
   ],
   [
     [
@@ -207,15 +208,30 @@ const SHADES = [
     0.6,
     [0.78, 0.6, 0.6],
   ],
-  // the little flesh in the inner corner is lighter than it was painted
+  // The flesh in the inner corner is painted far too dark, so it is made lighter twice, and wet.
   [
     [
-      [14.6, 3.4],
-      [17, 3.4],
+      [17.6, 3.7],
+      [15.9, 3.9],
+      [15.4, 4.9],
+      [15.2, 6.4],
     ],
-    2,
+    1.5,
     1,
-    [2, 1.25, 1.2],
+    [2, 1.55, 1.5],
+    0.6,
+  ],
+  [
+    [
+      [17.6, 3.7],
+      [15.9, 3.9],
+      [15.4, 4.9],
+      [15.2, 6.4],
+    ],
+    1.2,
+    1,
+    [2, 1.6, 1.55],
+    0.7,
   ],
 ];
 const VEINS = [
@@ -226,8 +242,8 @@ const VEINS = [
       [23, 18.6],
       [28, 20],
     ],
+    0.6,
     0.7,
-    0.3,
   ],
   [
     [
@@ -235,8 +251,8 @@ const VEINS = [
       [34, 15.6],
       [39, 15.4],
     ],
+    0.5,
     0.6,
-    0.25,
   ],
 ];
 
@@ -326,8 +342,20 @@ export function flawsOf({ points: x, normals, faces }, parts, face, lips, { seed
       return points.map(([px, py]) => [side * (px + x0 + 0.3 * by * either()), py + y0 + 0.3 * by * either()]);
     };
     const tired = side > 0 ? 0.88 : 1.05; // no two sides are the same
-    for (const [points, r, much, colour] of SHADES) stroke('shade', off(points, 0.5), r, much * tired, 0, { colour, uneven: 0.3, grain: 2.5 * m });
-    for (const [points, r, much] of VEINS) stroke('vein', off(points, 2), r, much, 0, { colour: [0.7, 0.8, 0.95] });
+    put('shade', side * 15.5, -6.5, 8.5, { soft: 1, colour: [0.48, 0.37, 0.35], much: 1 * tired, uneven: 0.3, grain: 3 * m }); // the hollow between eye and nose
+    for (const [points, r, much, colour, rough = 1] of SHADES) {
+      const given = { colour, rough, uneven: 0.3, grain: 2.5 * m };
+      if (r < 3) stroke('shade', off(points, 0.5), r, much * tired, 0, given);
+      // A wide one bends too much for pieces that meet: soft round ones over one another, as many as it needs.
+      else
+        for (let k = 1; k < points.length; k++) {
+          const [a, b] = [points[k - 1], points[k]],
+            many = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (0.5 * r));
+          for (let q = k === 1 ? 0 : 1; q <= many; q++)
+            put('shade', side * mix(a[0], b[0], q / many), mix(a[1], b[1], q / many), 1.15 * r, { ...given, soft: 1, much: 0.42 * much * tired });
+        }
+    }
+    for (const [points, r, much] of VEINS) stroke('vein', off(points, 2), r, much, 0, { colour: [0.62, 0.76, 0.95] });
     for (const [points, r, deep] of WRINKLES)
       stroke('wrinkle', off(points, 0.7), r, 0.75 * tired, -2.1 * deep * tired * (0.8 + 0.4 * chance()), { colour: [0.84, 0.66, 0.64] });
     // and the fine creases of thin skin, across one another

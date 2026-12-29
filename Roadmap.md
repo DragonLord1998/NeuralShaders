@@ -10,7 +10,7 @@ This list is brought up to date with every change that finishes something. "Done
 - [x] Eyes, eyelids that blink, lashes, lips and nails
 - [x] Hair with three times the strands, in locks, with uneven ends, and eyebrows of single hairs that are not each other's mirror
 - [x] Moles, freckles, broken vessels, spots, a scar and uneven redness on the face
-- [x] Vessels in the corners of the eyes, shade under the lids, wrinkles under the eyes, and lashes of uneven length
+- [x] Vessels and red, wet flesh in the corners of the eyes, shade under the lids, wrinkles under the eyes, and lashes of uneven length
 - [x] The crease beside the nose where the face has its fold
 - [x] Hair that moves, lies on pillows and gets wet
 - [x] Sweat as a shine, then beads, and water that runs or clings
@@ -33,8 +33,8 @@ This list is brought up to date with every change that finishes something. "Done
 
 ## Next
 
-- [ ] A real inner corner of the eye: pink, wet flesh where the mesh of Alex has a dark pocket
-- [ ] Finer and denser hairs in the brows, and down on the skin
+- [ ] Down on the skin
+- [ ] Skin above the inner corner of the eye that does not smear when the lids close
 - [ ] A face for Alex that is not the same on both sides: its colour, height and roughness maps are mirrored, down to the moles
 - [ ] A map of how light scatters in the skin of Alex; until then it is worked out from the shape
 - [ ] The maps of the skin timed on a real graphics card

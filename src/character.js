@@ -270,6 +270,13 @@ function pixelsOf(image, size) {
     at = (t) => Math.max(0, Math.min(size - 1, Math.floor((t % 1) * size)));
   return (u, v) => [0, 1, 2].map((k) => linear(data[4 * (at(v) * size + at(u)) + k] / 255));
 }
+// How a bone stands to the head: 12 numbers. m: matrices, a and h: where those of the bone and of the head begin
+function fromHead(m, a, h) {
+  const out = new Float32Array(12);
+  for (let q = 0; q < 3; q++)
+    for (let k = 0; k < 4; k++) for (let c = 0; c < 3; c++) out[4 * q + k] += m[h + 4 * c + q] * (m[a + 4 * c + k] - (k === 3 ? m[h + 4 * c + 3] : 0));
+  return out;
+}
 // The mean colour (linear) that a picture gives the skin, without lips, nails and what is always wet.
 function meanColour(image, { points: x, uv, faces }, marks, parts) {
   const colour = pixelsOf(image, 256),
@@ -416,8 +423,16 @@ export async function createCharacter(device, options, given) {
     brows = options.brows === false || !face ? null : browsOf({ points: home, normals: homeNormals, faces }, skins, face, hang);
   if (brows) parts.push({ name: 'brows', kind: 'lashes', from: 0, count: 0, lashes: brows });
 
-  if (face) underLids({ points: home, faces }, skins, parts.filter((p) => p.kind === 'eyes'), face, marks);
-  else for (const p of parts) if (p.kind === 'eyes') for (const i of new Set(faces.subarray(p.from, p.from + p.count))) marks.set([1, 1, 0, 0], 4 * i);
+  // The eyes turn, the lids do not: so what is written about them follows.
+  const follows = face && underLids({ points: home, faces }, skins, parts.filter((p) => p.kind === 'eyes'), face, marks),
+    eyesAt = [Infinity, 0]; // from this point to that
+  for (const p of parts)
+    if (p.kind === 'eyes')
+      for (let f = p.from; f < p.from + p.count; f++) {
+        eyesAt[0] = Math.min(eyesAt[0], faces[f]);
+        eyesAt[1] = Math.max(eyesAt[1], faces[f]);
+      }
+  if (!face) for (const p of parts) if (p.kind === 'eyes') for (const i of new Set(faces.subarray(p.from, p.from + p.count))) marks.set([1, 1, 0, 0], 4 * i);
 
   // ---- hair ----
   // It lies on skin and clothes, and it shades the skin under it.
@@ -774,6 +789,8 @@ export async function createCharacter(device, options, given) {
       lids?.turn(skeleton, closed);
       skinNow = null;
       device.queue.writeBuffer(buffers.bones, 0, skeleton);
+      if (follows && lids && follows((i) => fromHead(skeleton, 12 * hang[8 * i], 12 * lids.head)))
+        device.queue.writeBuffer(buffers.marks, 16 * eyesAt[0], marks, 4 * eyesAt[0], 4 * (eyesAt[1] - eyesAt[0] + 1));
       measure(skeleton);
       strands?.pose(skeleton.subarray(0, 12 * told)); // a blink does not wake it
     },

@@ -1,6 +1,7 @@
 // Moles, freckles and the like, worked out for Alex: node tests/flaws.mjs. Needs NeuralCharacterEngine beside this folder.
 import { readFile } from 'node:fs/promises';
 import { FLAW_KINDS, flawsLaid, flawsOf } from '../src/flaws.js';
+import { underLids } from '../src/lids.js';
 import { readCharacter } from '../src/glb.js';
 
 let ok = true;
@@ -57,5 +58,28 @@ check(
   }
   check(reached.size === flaws.length && inside, `each has skin to lie on, ${(corners.length / 18).toFixed()} triangles in all`);
   check(box[0] > 0.45, 'and they stay on the head, as the limbs of Alex share their places on the picture');
+}
+{
+  // What the lids do to the white: it stays with the lids when the eyes turn.
+  const marks = new Float32Array((4 * mesh.points.length) / 3),
+    turns = underLids(mesh, skin, [part('eyes')], face, marks),
+    first = marks.slice(),
+    x = mesh.points,
+    still = turns(() => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]),
+    [c, s] = [Math.cos(0.4), Math.sin(0.4)],
+    round = (i) => {
+      const m = x[3 * i] > 0 ? l : r; // the middle of its eye
+      return [c, 0, s, m[0] - c * m[0] - s * m[2], 0, 1, 0, 0, -s, 0, c, m[2] + s * m[0] - c * m[2]];
+    },
+    seen = eyes.filter((i) => x[3 * i] > 0 && x[3 * i + 2] > l[2] && first[4 * i] > 0.001 && first[4 * i + 1] > 0.001),
+    nose = seen.reduce((a, b) => (x[3 * b] < x[3 * a] ? b : a));
+  check(seen.length > 20 && first[4 * nose + 2] > 0 && first[4 * nose + 3] < 0, 'the inner corner of the eye is found, and it is not the outer one');
+  const moved = turns(round),
+    after = marks[4 * nose + 2],
+    back = turns(() => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]);
+  check(
+    !still && moved && after < first[4 * nose + 2] - 0.3 && back && first.every((v, i) => Math.abs(v - marks[i]) < 1e-5),
+    'the red flesh and the shade there stay with the lids when the eyes turn, and all is as before when they turn back',
+  );
 }
 process.exit(ok ? 0 : 1);

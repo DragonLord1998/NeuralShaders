@@ -13,7 +13,7 @@ struct EyeSurface {
   ball: f32,                     // radius in metres, 0.012 in life; whatever it is, the iris keeps its size
   lids: vec4f,                   // metres to the upper lid and to the lower one; how near the inner corner and the outer one are, 0 to 1. All 0 but the first two 1: no lids
 }
-struct EyeReady { s: EyeSurface, n: vec3f, white: vec3f, iris: vec3f, clear: f32, flat: vec2f, deep: f32, shine: f32, wide: f32, under: f32, brim: f32 }   // wide: of the iris, as a share of the ball; under: light the lids leave, brim: where tears stand
+struct EyeReady { s: EyeSurface, n: vec3f, white: vec3f, iris: vec3f, clear: f32, flat: vec2f, deep: f32, shine: f32, wide: f32, under: f32, flesh: f32 }   // wide: of the iris, as a share of the ball; under: light the lids leave; flesh: how much of the little red flesh in the inner corner lies here
 
 // In metres: the iris is 5.9 mm wide from its middle, the bulge 7.8 mm round, and the iris lies 2.4 mm behind its front.
 const IRIS = 0.0059; const BULGE = 0.0078; const BEHIND = 0.0024;
@@ -61,17 +61,26 @@ fn eyeReady(s: EyeSurface) -> EyeReady {
   iris *= mix(1.0, 0.16, smoothstep(0.72, 1.0, t));                       // dark rim
   r.iris = iris * smoothstep(pupil - 0.02, pupil + 0.035, far); r.deep = t;
   // The white: a little yellow, red in the corners where the vessels come in. They run towards the iris, wind, fork, thin out and end before it.
-  let corner = max(s.lids.z, s.lids.w); let far_ = smoothstep(wide * 1.04, wide * 1.5, out);
+  let corner = clamp(max(s.lids.z, s.lids.w), 0, 1); let far_ = smoothstep(wide * 1.04, wide * 1.5, out);
   let patchy = smoothstep(0.35, 0.7, noise(q.xy * 6 + 40)); let net = abs(noise(q.xy * vec2f(9, 27) + 0.8 * noise(q.yx * 11)) - 0.5) * 2;
   var vein = smoothstep(0.10, 0.0, net) * 0.5 * patchy * far_;
   if (far_ > 0) { vein += vessels(vec2f(atan2(abs(q.x), q.z), asin(clamp(q.y, -1, 1))), select(0.0, 50.0, q.x < 0), asin(wide)) * far_; }
   r.white = mix(vec3f(0.56, 0.52, 0.485), vec3f(0.53, 0.42, 0.355), smoothstep(0.6, 1.0, out) * 0.5);
   r.white *= exp(-(vein * (0.55 + 1.6 * s.veins) + 0.22 * s.veins + 0.55 * corner * corner) * vec3f(0.10, 0.95, 0.85));
-  r.white = mix(r.white, vec3f(0.50, 0.20, 0.165), smoothstep(0.80, 1.0, s.lids.z));   // the little red flesh in the inner corner
+  // In the inner corner lies a small lump of red flesh, wet and uneven, and beside it a thin fold of the white, which is red as well.
+  let across = s.lids.z + 0.05 * (noise(q.yx * 13 + 4) - 0.5) + 0.05 * sin(q.y * 16);
+  r.flesh = smoothstep(0.44, 0.62, across); let fold = smoothstep(0.06, 0.30, across) * (1 - r.flesh);
+  let lumps = 0.6 * noise(q.xy * 30) + 0.4 * noise(q.xy * 71);
+  r.white = mix(r.white, vec3f(0.60, 0.33, 0.29), 0.65 * fold) * (1 - 0.14 * smoothstep(0.07, 0.0, abs(across - 0.48)));
+  r.white = mix(r.white, mix(vec3f(0.74, 0.34, 0.29), vec3f(0.80, 0.46, 0.40), lumps), r.flesh);
+  if (r.flesh > 0) {
+    let up = vec2f(noise(q.xy * 42 + vec2f(0.12, 0)) - noise(q.xy * 42 - vec2f(0.12, 0)), noise(q.xy * 42 + vec2f(0, 0.12)) - noise(q.xy * 42 - vec2f(0, 0.12)));
+    let rim = smoothstep(0.66, 0.38, across) * -sign(q.x);   // it stands up from the ball where it begins
+    r.n = normalize(r.n - s.turn * vec3f(up * 1.1 + vec2f(0.35 * rim, 0), 0) * r.flesh);
+  }
   // Lids and lashes stand over the ball: it is dark right under the upper one, and in the corners.
-  r.under = mix(0.16, 1.0, smoothstep(-0.0006, 0.0050, s.lids.x)) * mix(0.5, 1.0, smoothstep(0.0, 0.0020, s.lids.y)) * (1 - 0.35 * corner);
-  // Tears stand along the lower lid.
-  r.brim = smoothstep(0.0007, 0.0002, abs(s.lids.y - 0.0005)) * s.tears;
+  r.under = mix(0.24, 1.0, smoothstep(-0.0006, 0.0040, s.lids.x)) * mix(0.7, 1.0, smoothstep(0.0, 0.0016, s.lids.y)) * (1 - 0.35 * corner * (1 - r.flesh));
+  r.under = mix(r.under, max(r.under, 0.95), r.flesh);
   r.shine = smoothstep(0.04, 0.30, s.open) * mix(0.5, 1.0, s.tears);
   return r;
 }
@@ -91,7 +100,7 @@ fn eyeLit(r: EyeReady, l: Light) -> vec3f {
   // The picture of the lamp in the tears: as bright as a lamp of this size must be to light a white wall as it does.
   let blur = mix(0.08, 0.02, s.tears); let disc = 1 - smoothstep(LAMP - blur, LAMP + blur, acos(clamp(dot(reflect(-s.toEye, r.n), l.to), -1, 1)));
   colour += disc / (LAMP * LAMP) * mirrored(clamp(dot(r.n, s.toEye), 0, 1), 0.05, 0.022) * r.shine;
-  colour += r.brim * 0.12 * pow(max(dot(normalize(l.to + s.toEye), normalize(s.normal + vec3f(0, 0.5, 0))), 0), 24.0);
+  colour += r.flesh * 0.30 * pow(max(dot(normalize(l.to + s.toEye), r.n), 0), 60.0) * s.tears;
   return colour * l.colour * l.shown;
 }
 

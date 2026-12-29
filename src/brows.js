@@ -1,10 +1,10 @@
-// Eyebrows as hairs. A face with two eyes gets them above the eyes, some 560 on each side, each rooted in the skin; one side is not the mirror of the other. Brows that
+// Eyebrows as hairs. A face with two eyes gets them above the eyes, some 900 on each side, each rooted in the skin; one side is not the mirror of the other. Brows that
 // are painted on the skin are taken out of its picture. They are drawn as lashes are, see lashes.js.
 import { dice } from './groom.js';
 
 const PLACES = 7, // along each hair
-  HAIRS = 540, // on each side
-  LOOSE = 45; // finer ones around them
+  HAIRS = 840, // on each side
+  LOOSE = 70; // finer ones around them
 // The middle line of a brow from the nose outwards: metres from the middle of the face, metres above the eye, half its height. For eyes 56.4 mm apart.
 const LINE = [
   [0.0066, 0.0078, 0.003],
@@ -145,10 +145,10 @@ export function browsOf(mesh, parts, face, hang) {
       // At the nose hairs stand up; further out they lie along the brow, those of the lower edge upwards and those of the upper edge downwards, so that they meet.
       const tuft = lean[Math.floor(t * 23.99)],
         angle =
-          mix(mix(1.35, 0.62, ramp(0, 0.24, t)), 0.12, ramp(0.2, 0.75, t)) - 0.42 * v * ramp(0.05, 0.4, t) + 0.12 * tuft + (loose ? 0.45 : 0.15) * either(),
+          mix(mix(1.35, 0.62, ramp(0, 0.24, t)), 0.12, ramp(0.2, 0.75, t)) - 0.42 * v * ramp(0.05, 0.4, t) + 0.16 * tuft + (loose ? 0.45 : 0.17) * either(),
         bend = -(0.35 + 0.35 * chance()) * mix(1, 0.45, t) + 0.12 * either(), // towards the tail while it grows
         long = size * mix(mix(0.0058, 0.0088, ramp(0, 0.3, t)), 0.0052, ramp(0.55, 1, t)) * (0.68 + 0.5 * chance()) * (loose ? 0.6 : 1),
-        thick = size * (loose ? 0.00004 : 0.00006 + 0.00003 * chance());
+        thick = size * (loose ? 0.00003 : 0.00004 + 0.000028 * chance());
       const start = unit([fx, fy, 0].map((d, a) => d - root.normal[a] * (fx * root.normal[0] + fy * root.normal[1]))); // along the brow, on the skin
       let up = cross(root.normal, start);
       if (up[1] < 0) up = up.map((d) => -d);
