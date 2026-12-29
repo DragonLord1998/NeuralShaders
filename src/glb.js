@@ -30,8 +30,9 @@ async function bytesOf(url) {
 // shape: the address of the file with the shape of its skin, made by tools/shapes.mjs. Without it createCharacter works that out, for a second or more
 // maps: the address of a picture with height, roughness and shine of its skin, see skin_maps.js
 // pictures: { material: address }, pictures of colour in place of those in the file
-export async function loadCharacter(url, { shape, maps, pictures } = {}) {
-  const [file, made, drawn, ...others] = await Promise.all([
+// fine: { url, at: [left, top, wide, high] }, a picture with smaller dots for that part of the uv, see skin_maps.js
+export async function loadCharacter(url, { shape, maps, pictures, fine } = {}) {
+  const [file, made, drawn, near, ...others] = await Promise.all([
     bytesOf(url),
     shape &&
       bytesOf(shape).catch((error) => {
@@ -43,6 +44,11 @@ export async function loadCharacter(url, { shape, maps, pictures } = {}) {
         console.warn(`${error.message}; the skin is drawn without its maps`);
         return null;
       }),
+    fine &&
+      bytesOf(fine.url).catch((error) => {
+        console.warn(`${error.message}; the skin is drawn without its finer part`);
+        return null;
+      }),
     ...Object.entries(pictures || {}).map(([name, at]) =>
       bytesOf(at).then(
         (bytes) => [name, bytes],
@@ -50,7 +56,7 @@ export async function loadCharacter(url, { shape, maps, pictures } = {}) {
       ),
     ),
   ]);
-  return readCharacter(file, { shape: made, maps: drawn, pictures: Object.fromEntries(others.filter(Boolean)) });
+  return readCharacter(file, { shape: made, maps: drawn, fine: near && { bytes: near, at: fine.at }, pictures: Object.fromEntries(others.filter(Boolean)) });
 }
 
 /* mesh = {
@@ -60,11 +66,12 @@ export async function loadCharacter(url, { shape, maps, pictures } = {}) {
      marks (n x 4, if the file has _MARKS, or was made with MakeHuman): lip, nail, moist, 0
      shape (n x 4, if it was given and belongs to this file): see shape_file.js
      maps ({ bytes }, if they were given): height, roughness and shine of the skin, still packed, see skin_maps.js
+     fine ({ bytes, at }, if it was given): a part of the skin with smaller dots, still packed, see skin_maps.js
      hair (if there is any): { count, points, at, guides, guidePoints, ledBy, share, colour, stiffness, bone }, see createHair
      joints: names, places: where each bone begins (J x 3), up: the bone that each one hangs on, or -1
      extras } */
-// file: the whole .glb as an ArrayBuffer; shape: the bytes of its shape file, maps: those of the picture with its maps, pictures: { material: bytes } in place of its own, if there are any
-export function readCharacter(file, { shape, maps, pictures: instead = {} } = {}) {
+// file: the whole .glb as an ArrayBuffer; shape: the bytes of its shape file, maps: those of the picture with its maps, fine: { bytes, at }, pictures: { material: bytes } in place of its own, if there are any
+export function readCharacter(file, { shape, maps, fine, pictures: instead = {} } = {}) {
   const head = new DataView(file);
   if (head.byteLength < 20 || head.getUint32(0, true) !== 0x46546c67) throw Error('not a .glb file');
   const long = head.getUint32(12, true),
@@ -171,6 +178,7 @@ export function readCharacter(file, { shape, maps, pictures: instead = {} } = {}
     ...(marked ? { marks: joined(got.marks) } : human ? { marks: makeHumanMarks({ uv }) } : {}),
     ...(made ? { shape: made } : {}),
     ...(maps ? { maps: { bytes: maps, type: '' } } : {}),
+    ...(fine ? { fine: { type: '', ...fine } } : {}),
     ...hairIn(json, read, names),
     joints: names,
     places: beginnings(json.skins?.[skin], read, joints.length),

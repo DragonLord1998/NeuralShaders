@@ -7,10 +7,13 @@ const $ = (id) => document.getElementById(id);
 // the free example characters, if that repo lies next to this one
 const ALEX = '../NeuralCharacterEngine/examples/alex.glb',
   SAM = '../NeuralCharacterEngine/examples/sam.glb';
-// The skin of Alex: colour, and height, roughness and shine. At full size it takes some 400 MB on the graphics card, too much for phones.
+// The skin of Alex: colour, and height, roughness and shine; on top of them the front of the face with smaller dots. That one is four tiles of 4096 x 3328 at full size
+// and takes some 300 MB on the graphics card, too much for phones; else it has half as many dots each way.
+const FACE = [0.609375, 0.2099609375, 0.28125, 0.45703125],
+  skin = (face) => ({ maps: 'maps/alex.jpg', pictures: { skin: 'maps/alex_colour.jpg' }, fine: { url: face, at: FACE } });
 const SKINS = {
-  New: { maps: 'maps/alex.jpg', pictures: { skin: 'maps/alex_colour.jpg' } },
-  'New, full size': { maps: 'maps/4k/alex.jpg', pictures: { skin: 'maps/4k/alex_colour.jpg' } },
+  New: skin('maps/alex_face.jpg'),
+  'New, full size': skin('maps/4k/alex_face.jpg'),
   Before: { maps: 'maps/before/alex.jpg' },
 };
 let worn = 'New';

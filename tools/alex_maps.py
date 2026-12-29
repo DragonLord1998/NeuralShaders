@@ -1,10 +1,11 @@
-"""Makes the skin of Alex: maps/alex.jpg, maps/alex_colour.jpg, the same at full size in maps/4k, and every map on its own.
+"""Makes the skin of Alex: maps/alex.jpg, maps/alex_colour.jpg, the finer front of the face in maps/alex_face.jpg and maps/4k/alex_face.jpg, and every map on its own.
 
     pip install numpy scipy opencv-python-headless numba trimesh embreex
     python tools/alex_maps.py <folder with the generated pictures> <folder for the single maps>     # NeuralCharacterEngine lies beside this folder
 
 The generated pictures were painted by Nano Banana 3 (Google) from Alex's earlier skin picture, in the same uv layout: head_albedo and body_albedo (colour), nb_height and
 nb_bodyheight (fine height), nb_rough and nb_spec (roughness and shine of the head). in_head is the earlier picture, for the painted brows. They are too large for this repo.
+nb_face0 to nb_face3 are the front of the face, four times as fine, see alex_face.py.
 
 What comes from where:
 - generated: albedo; height (only what is finer than about 3 mm is kept, the shape itself is in the mesh); where the head is rough and how much it shines
@@ -18,6 +19,7 @@ import cv2, numba as nb, numpy as np, trimesh
 from scipy import ndimage as nd
 from scipy.spatial import cKDTree
 from trimesh.ray.ray_pyembree import RayMeshIntersector as R
+import alex_face as face
 
 HERE = Path(__file__).resolve().parent.parent
 ALEX = HERE.parent / "NeuralCharacterEngine/examples/alex.glb"
@@ -121,7 +123,10 @@ def make(head,out):
     def baked(m,s=1.):   # smooth, but only within the piece
         w=cov.astype(np.float32);m=m[:,x].astype(np.float32);i=nd.distance_transform_edt(z['cov'][:,x]==0,return_distances=False,return_indices=True);m=m[i[0],i[1]]
         return up(cv2.GaussianBlur(m,(0,0),s))
-    alb=tile(read(n+'_albedo.png'),head);save('albedo',alb)
+    alb=tile(read(n+'_albedo.png'),head)
+    if head:
+        near,high,use=face.joined(IN,alb);alb=alb.copy();alb[face.Y:face.Y+face.H,face.X:face.X+face.W]=face.small(near).clip(0,255).round()
+    save('albedo',alb)
     g=lambda f:cv2.cvtColor(tile(read(f),head),cv2.COLOR_BGR2GRAY).astype(np.float32)
     raw=g('nb_height.png' if head else 'nb_bodyheight.png')
     h=raw-G(raw,18);h-=np.median(h[C]);h=np.where(np.abs(h)>45,np.sign(h)*(45+(np.abs(h)-45)*.4),h)
@@ -134,6 +139,13 @@ def make(head,out):
         for cx,cy in((.476,.61),(.524,.61),(.592,.452),(.408,.452)): cv2.circle(hair,(int(cx*S),int(cy*3276)),int(.055*S),0,-1)
         hair=G(hair,6)
     h*=.8*(1-hair)
+    if head:
+        u=face.small(use);part=h[face.Y:face.Y+face.H,face.X:face.X+face.W];part[:]=part*(1-u)+face.small(high)*u
+        top=face.finer(near,high,use,alb,h);cv2.imwrite(out+'/../face_finer.png',top)
+        for k in range(4):   # each tile on its own, for other programs
+            v,q=divmod(k,2);at=np.s_[v*3328:(v+1)*3328,q*4096:(q+1)*4096];os.makedirs(out+'/../face',exist_ok=True)
+            cv2.imwrite(out+f'/../face/albedo_{k+1}.png',near[at].round().astype(np.uint8));cv2.imwrite(out+f'/../face/height_{k+1}.png',(128+(high*use+face.crop(h)*(1-use))[at]).clip(0,255).round().astype(np.uint8))
+        del near,high,use
     save('height',128+h)
     metres=h*STEP
     pos=[P(z['a'][...,k],1.2) for k in range(3)]
@@ -170,7 +182,7 @@ if __name__=='__main__':
     for w in('head','body'): make(w=='head',str(OUT/w))
     both=lambda f:np.hstack([cv2.imread(str(OUT/w/(f+'.png')),cv2.IMREAD_COLOR) for w in('body','head')])
     colour=both('albedo');three=np.stack([both(f)[...,0] for f in('specular','roughness','height')],-1)   # blue, green, red
-    (HERE/'maps/4k').mkdir(exist_ok=True)
-    for name,m,q in(('alex_colour',colour,90),('alex',three,88)):
-        o=[cv2.IMWRITE_JPEG_QUALITY,q,cv2.IMWRITE_JPEG_SAMPLING_FACTOR,cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444 if name=='alex' else cv2.IMWRITE_JPEG_SAMPLING_FACTOR_420]
-        cv2.imwrite(str(HERE/f'maps/4k/{name}.jpg'),m,o);cv2.imwrite(str(HERE/f'maps/{name}.jpg'),cv2.resize(m,(4096,2048),interpolation=cv2.INTER_AREA),o)
+    (HERE/'maps/4k').mkdir(exist_ok=True);write=lambda f,m,q,full:cv2.imwrite(str(HERE/'maps'/f),m,[cv2.IMWRITE_JPEG_QUALITY,q,cv2.IMWRITE_JPEG_SAMPLING_FACTOR,cv2.IMWRITE_JPEG_SAMPLING_FACTOR_444 if full else cv2.IMWRITE_JPEG_SAMPLING_FACTOR_420])
+    for name,m,q in(('alex_colour',colour,90),('alex',three,88)): write(name+'.jpg',cv2.resize(m,(4096,2048),interpolation=cv2.INTER_AREA),q,name=='alex')
+    top=cv2.imread(str(OUT/'face_finer.png'));write('4k/alex_face.jpg',top,82,True);write('alex_face.jpg',cv2.resize(top,(4096,3328),interpolation=cv2.INTER_AREA),82,True)
+    print('the face lies at',face.AT)
