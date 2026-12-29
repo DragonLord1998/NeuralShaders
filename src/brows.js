@@ -1,10 +1,10 @@
-// Eyebrows as hairs. A face with two eyes gets them above the eyes, some 560 on each side, each rooted in the skin; one side is not the mirror of the other. Brows that
+// Eyebrows as hairs. A face with two eyes gets them above the eyes, some 900 on each side, each rooted in the skin; one side is not the mirror of the other. Brows that
 // are painted on the skin are taken out of its picture. They are drawn as lashes are, see lashes.js.
 import { dice } from './groom.js';
 
 const PLACES = 7, // along each hair
-  HAIRS = 540, // on each side
-  LOOSE = 45; // finer ones around them
+  HAIRS = 840, // on each side
+  LOOSE = 70; // finer ones around them
 // The middle line of a brow from the nose outwards: metres from the middle of the face, metres above the eye, half its height. For eyes 56.4 mm apart.
 const LINE = [
   [0.0066, 0.0078, 0.003],
@@ -53,13 +53,13 @@ function along(line, t) {
   return line[k].map((v, a) => mix(v, line[k + 1][a], u - k));
 }
 
-// The front of the face around the brows, seen from in front: for a place (x, y) the triangle that lies there, and how much each of its corners counts.
-function frontOf({ points: x, faces }, parts, { at, apart }) {
-  const wide = 1.15 * apart,
+// The front of the face around the brows, or where told in distances between the eyes, seen from in front: for a place (x, y) the triangle that lies there, and how much each of its corners counts.
+export function frontOf({ points: x, faces }, parts, { at, apart }, room = { wide: 1.15, low: -0.1, high: 0.65 }) {
+  const wide = room.wide * apart,
     x0 = at[0] - wide,
-    y0 = at[1] - 0.1 * apart,
+    y0 = at[1] + room.low * apart,
     W = Math.ceil((2 * wide) / STEP),
-    H = Math.ceil((0.75 * apart) / STEP),
+    H = Math.ceil(((room.high - room.low) * apart) / STEP),
     deep = new Float32Array(W * H).fill(-Infinity),
     which = new Int32Array(W * H).fill(-1);
   const corners = (f) => [faces[f], faces[f + 1], faces[f + 2]],
@@ -145,13 +145,10 @@ export function browsOf(mesh, parts, face, hang) {
       // At the nose hairs stand up; further out they lie along the brow, those of the lower edge upwards and those of the upper edge downwards, so that they meet.
       const tuft = lean[Math.floor(t * 23.99)],
         angle =
-          mix(mix(1.35, 0.62, ramp(0, 0.24, t)), 0.12, ramp(0.2, 0.75, t)) -
-          0.42 * v * ramp(0.05, 0.4, t) +
-          0.12 * tuft +
-          (loose ? 0.45 : 0.15) * either(),
+          mix(mix(1.35, 0.62, ramp(0, 0.24, t)), 0.12, ramp(0.2, 0.75, t)) - 0.42 * v * ramp(0.05, 0.4, t) + 0.16 * tuft + (loose ? 0.45 : 0.17) * either(),
         bend = -(0.35 + 0.35 * chance()) * mix(1, 0.45, t) + 0.12 * either(), // towards the tail while it grows
         long = size * mix(mix(0.0058, 0.0088, ramp(0, 0.3, t)), 0.0052, ramp(0.55, 1, t)) * (0.68 + 0.5 * chance()) * (loose ? 0.6 : 1),
-        thick = size * (loose ? 0.00004 : 0.00006 + 0.00003 * chance());
+        thick = size * (loose ? 0.00003 : 0.00004 + 0.000028 * chance());
       const start = unit([fx, fy, 0].map((d, a) => d - root.normal[a] * (fx * root.normal[0] + fy * root.normal[1]))); // along the brow, on the skin
       let up = cross(root.normal, start);
       if (up[1] < 0) up = up.map((d) => -d);
@@ -188,7 +185,8 @@ export function browsOf(mesh, parts, face, hang) {
     // the bones of the three points around the root, the four that count most
     const pull = new Map();
     root.of.forEach((i, k) => {
-      for (let b = 0; b < 4; b++) if (hang[8 * i + 4 + b]) pull.set(hang[8 * i + b], (pull.get(hang[8 * i + b]) || 0) + Math.max(0, root.shares[k]) * hang[8 * i + 4 + b]);
+      for (let b = 0; b < 4; b++)
+        if (hang[8 * i + 4 + b]) pull.set(hang[8 * i + b], (pull.get(hang[8 * i + b]) || 0) + Math.max(0, root.shares[k]) * hang[8 * i + 4 + b]);
     });
     const four = [...pull].sort((a, b) => b[1] - a[1]).slice(0, 4),
       all = four.reduce((s, [, w]) => s + w, 0) || 1;
@@ -237,29 +235,8 @@ export function browsOf(mesh, parts, face, hang) {
   };
 }
 
-/* The picture of the skin without the brows that are painted on it: what lies around them is carried across, with the grain of the forehead above. Gives a canvas, or the
-   image itself if this part of the skin is not on it. shade: how much darker the skin under the hairs stays */
-export function withoutBrows(image, { points: x, uv, faces }, parts, face, shade = 0.1) {
-  const { list } = frontOf({ points: x, faces }, parts, face),
-    lines = SIDES.map((s) => lineOf(s, face)),
-    size = face.apart / 0.0564,
-    [W, H] = [image.width, image.height];
-  // How much of a brow lies at a place of the face: 1 on it, 0 beside it.
-  const covers = (px, py) => {
-    let best = 0;
-    for (const line of lines)
-      for (let k = 0; k < line.length - 1; k++) {
-        const [a, b] = [line[k], line[k + 1]],
-          dx = b[0] - a[0],
-          dy = b[1] - a[1],
-          t = Math.min(1, Math.max(0, ((px - a[0]) * dx + (py - a[1]) * dy) / (dx * dx + dy * dy))),
-          off = Math.hypot(px - a[0] - t * dx, py - a[1] - t * dy) - mix(a[2], b[2], t),
-          wide = mix(0.0022, 0.0052, ramp(3, 6, k + t)) * size; // painted hairs of the tail lie further apart
-        best = Math.max(best, 1 - ramp(wide, 1.6 * wide, off));
-      }
-    return best;
-  };
-  // where on the picture that is
+// Where on a picture of W x H the places of the face are that count: [i, j, how much], and the box around them. list: from frontOf, covers: (x, y) on the face -> 0 to 1
+export function spotsOf(list, { points: x, uv, faces }, W, H, covers) {
   const spots = [];
   let [l, t, r, b] = [W, H, 0, 0];
   for (const [, f] of list) {
@@ -282,7 +259,34 @@ export function withoutBrows(image, { points: x, uv, faces }, parts, face, shade
         }
       }
   }
+  return { spots, box: [l, t, r, b] };
+}
+
+/* The picture of the skin without the brows that are painted on it: what lies around them is carried across, with the grain of the forehead above. Gives a canvas, or the
+   image itself if this part of the skin is not on it. shade: how much darker the skin under the hairs stays */
+export function withoutBrows(image, { points: x, uv, faces }, parts, face, shade = 0.1) {
+  const { list } = frontOf({ points: x, faces }, parts, face),
+    lines = SIDES.map((s) => lineOf(s, face)),
+    size = face.apart / 0.0564,
+    [W, H] = [image.width, image.height];
+  // How much of a brow lies at a place of the face: 1 on it, 0 beside it.
+  const covers = (px, py) => {
+    let best = 0;
+    for (const line of lines)
+      for (let k = 0; k < line.length - 1; k++) {
+        const [a, b] = [line[k], line[k + 1]],
+          dx = b[0] - a[0],
+          dy = b[1] - a[1],
+          t = Math.min(1, Math.max(0, ((px - a[0]) * dx + (py - a[1]) * dy) / (dx * dx + dy * dy))),
+          off = Math.hypot(px - a[0] - t * dx, py - a[1] - t * dy) - mix(a[2], b[2], t),
+          wide = mix(0.0022, 0.0052, ramp(3, 6, k + t)) * size; // painted hairs of the tail lie further apart
+        best = Math.max(best, 1 - ramp(wide, 1.6 * wide, off));
+      }
+    return best;
+  };
+  const { spots, box } = spotsOf(list, { points: x, uv, faces }, W, H, covers);
   if (!spots.length) return image;
+  let [l, t, r, b] = box;
   const rim = Math.round(W / 40);
   [l, t] = [Math.max(0, l - rim), Math.max(0, t - rim)];
   const w = Math.min(W, r + rim) - l,
@@ -294,6 +298,16 @@ export function withoutBrows(image, { points: x, uv, faces }, parts, face, shade
     { data } = sheet,
     much = new Float32Array(w * h);
   for (const [i, j, m] of spots) if (i >= l && j >= t && i < l + w && j < t + h) much[i - l + w * (j - t)] = Math.max(much[i - l + w * (j - t)], m);
+  // Without dark hairs on it the picture has no brows, and stays as it is.
+  {
+    const light = (at) => data[4 * at] + data[4 * at + 1] + data[4 * at + 2],
+      mean = (list) => list.reduce((sum, at) => sum + light(at) / list.length, 0),
+      on = [],
+      beside = [];
+    much.forEach((m, at) => (m > 0.95 ? on.push(at) : m > 0 && m < 0.3 && beside.push(at)));
+    const even = mean(beside);
+    if (on.filter((at) => light(at) < 0.72 * even).length < 0.002 * on.length) return image;
+  }
   // Smaller and smaller pictures of what is left; from the smallest one back, each fills the gaps of the next larger one.
   const levels = [{ w, h, c: new Float32Array(4 * w * h) }];
   for (let i = 0; i < w * h; i++) if (much[i] === 0) levels[0].c.set([data[4 * i], data[4 * i + 1], data[4 * i + 2], 1], 4 * i);
@@ -301,7 +315,8 @@ export function withoutBrows(image, { points: x, uv, faces }, parts, face, shade
     const a = levels.at(-1),
       n = { w: Math.ceil(a.w / 2), h: Math.ceil(a.h / 2) };
     n.c = new Float32Array(4 * n.w * n.h);
-    for (let j = 0; j < a.h; j++) for (let i = 0; i < a.w; i++) for (let k = 0; k < 4; k++) n.c[4 * ((i >> 1) + n.w * (j >> 1)) + k] += a.c[4 * (i + a.w * j) + k];
+    for (let j = 0; j < a.h; j++)
+      for (let i = 0; i < a.w; i++) for (let k = 0; k < 4; k++) n.c[4 * ((i >> 1) + n.w * (j >> 1)) + k] += a.c[4 * (i + a.w * j) + k];
     for (let i = 0; i < n.w * n.h; i++) {
       const s = n.c[4 * i + 3];
       if (s > 0) for (let k = 0; k < 4; k++) n.c[4 * i + k] /= s;
@@ -325,15 +340,6 @@ export function withoutBrows(image, { points: x, uv, faces }, parts, face, shade
           for (let k = 0; k < 3; k++) a.c[4 * (i + a.w * j) + k] = look(small, i / 2 - 0.25, j / 2 - 0.25, k);
         }
   }
-  // Is a brow painted there at all? Then the picture is darker there than the skin around it. If not, it stays as it is.
-  let [seen, bare] = [0, 0];
-  for (let i = 0; i < w * h; i++)
-    if (much[i] > 0.9)
-      for (let k = 0; k < 3; k++) {
-        seen += data[4 * i + k];
-        bare += levels[0].c[4 * i + k];
-      }
-  if (seen > 1.02 * bare) return image; // Alex: 0.95 with painted brows, 1.09 without
   // The grain of the skin: what a piece of the forehead has beyond its own even colour.
   const [gw, gh] = [Math.round(W / 24), Math.round(W / 40)],
     gx = Math.round(l + w / 2 - gw / 2),

@@ -9,6 +9,9 @@ This list is brought up to date with every change that finishes something. "Done
 - [x] Skin from the lightest to the darkest, with light that travels inside it, pores and redness
 - [x] Eyes, eyelids that blink, lashes, lips and nails
 - [x] Hair with three times the strands, in locks, with uneven ends, and eyebrows of single hairs that are not each other's mirror
+- [x] Moles, freckles, broken vessels, spots, a scar and uneven redness on the face
+- [x] Vessels and red, wet flesh in the corners of the eyes, the shade that lids throw on the ball, with a slider, wrinkles under the eyes, and lashes of uneven length
+- [x] The crease beside the nose where the face has its fold
 - [x] Hair that moves, lies on pillows and gets wet
 - [x] Sweat as a shine, then beads, and water that runs or clings
 - [x] Clothes with weave, silk and satin, dry and wet
@@ -33,6 +36,8 @@ This list is brought up to date with every change that finishes something. "Done
 
 - [ ] Left and right limbs of Alex with pictures of their own; now they share one
 - [ ] The map of how light scatters in the skin of Alex used by the shader: the file is there, but it is still worked out from the shape
+- [ ] Down on the skin
+- [ ] Skin above the inner corner of the eye that does not smear when the lids close
 - [ ] The maps of the skin timed on a real graphics card
 - [ ] Tests on a real iPad and phone
 - [ ] Sweat and water that cost less, for phones
