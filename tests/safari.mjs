@@ -63,6 +63,7 @@ const character = await createCharacter(
     points: [0, 0, 0, 0.1, 0, 0, 0, 0.1, 0],
     faces: [0, 1, 2, 0, 2, 1],
     uv: [0, 0, 1, 0, 0, 1],
+    maps: { width: 2, height: 2 },
     marks: [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1],
     parts: [
       ['skin', 0, 1],
@@ -80,7 +81,7 @@ for (const d of asked)
       given++;
       if (!namesIn(stage.module.code, stage.entryPoint).has(name)) wrong.push(`${stage.entryPoint} is given ${name} and does not use it`);
     }
-if (given < 9) wrong.push(`only ${given} constants found in ${asked.length} pipelines`);
+if (given < 11) wrong.push(`only ${given} constants found in ${asked.length} pipelines`);
 console.log(
   wrong.length
     ? `FAILED\n${wrong.join('\n')}`

@@ -1,6 +1,6 @@
 # Roadmap of NeuralShaders
 
-**Status on 29 December 2026:** works, online: skin, eyes, lips, nails, hair, eyebrows, sweat, wetness and fabric in WebGPU, now with prints, and with skin instead of the suit under clothes.
+**Status on 29 December 2026:** works, online: skin, eyes, lips, nails, hair, eyebrows, sweat, wetness and fabric in WebGPU, now with prints, with bumps, roughness and shine of Alex's own skin, and with skin instead of the suit under clothes.
 
 This list is brought up to date with every change that finishes something. "Done" means: tested, and online with that change.
 
@@ -21,6 +21,7 @@ This list is brought up to date with every change that finishes something. "Done
 - [x] No ragged shadow on the skin beside necklines and armholes, where clothes press it in
 - [x] No thin dark line at the outline of fabric
 - [x] Alex and Sam in a dress while they walk, stretch, jump and sit, looked at from near
+- [x] Maps of height, roughness and shine for the skin of Alex, with a switch in the demo that takes them away
 - [x] `show/`: a small stage with a panel for phone, tablet and mouse, which the demos of NeuralBody and NeuralMotion share
 
 ## In progress
@@ -29,6 +30,9 @@ This list is brought up to date with every change that finishes something. "Done
 
 ## Next
 
+- [ ] A face for Alex that is not the same on both sides: its colour, height and roughness maps are mirrored, down to the moles
+- [ ] A map of how light scatters in the skin of Alex; until then it is worked out from the shape
+- [ ] The maps of the skin timed on a real graphics card
 - [ ] Tests on a real iPad and phone
 - [ ] Sweat and water that cost less, for phones
 - [ ] The time that the fuller hair takes, measured on a real graphics card and a phone

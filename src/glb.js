@@ -28,16 +28,22 @@ async function bytesOf(url) {
 }
 
 // shape: the address of the file with the shape of its skin, made by tools/shapes.mjs. Without it createCharacter works that out, for a second or more
-export async function loadCharacter(url, { shape } = {}) {
-  const [file, made] = await Promise.all([
+// maps: the address of a picture with height, roughness and shine of its skin, see skin_maps.js
+export async function loadCharacter(url, { shape, maps } = {}) {
+  const [file, made, drawn] = await Promise.all([
     bytesOf(url),
     shape &&
       bytesOf(shape).catch((error) => {
         console.warn(`${error.message}; the shape of the skin is worked out here`);
         return null;
       }),
+    maps &&
+      bytesOf(maps).catch((error) => {
+        console.warn(`${error.message}; the skin is drawn without its maps`);
+        return null;
+      }),
   ]);
-  return readCharacter(file, { shape: made });
+  return readCharacter(file, { shape: made, maps: drawn });
 }
 
 /* mesh = {
@@ -46,11 +52,12 @@ export async function loadCharacter(url, { shape } = {}) {
      pictures: {material: {bytes, type}}   pictures of its colour, still packed as JPEG, PNG or WebP
      marks (n x 4, if the file has _MARKS, or was made with MakeHuman): lip, nail, moist, 0
      shape (n x 4, if it was given and belongs to this file): see shape_file.js
+     maps ({ bytes }, if they were given): height, roughness and shine of the skin, still packed, see skin_maps.js
      hair (if there is any): { count, points, at, guides, guidePoints, ledBy, share, colour, stiffness, bone }, see createHair
      joints: names, places: where each bone begins (J x 3), up: the bone that each one hangs on, or -1
      extras } */
-// file: the whole .glb as an ArrayBuffer; shape: the bytes of its shape file, if there is one
-export function readCharacter(file, { shape } = {}) {
+// file: the whole .glb as an ArrayBuffer; shape: the bytes of its shape file, maps: those of the picture with its maps, if there are any
+export function readCharacter(file, { shape, maps } = {}) {
   const head = new DataView(file);
   if (head.byteLength < 20 || head.getUint32(0, true) !== 0x46546c67) throw Error('not a .glb file');
   const long = head.getUint32(12, true),
@@ -155,6 +162,7 @@ export function readCharacter(file, { shape } = {}) {
     pictures,
     ...(marked ? { marks: joined(got.marks) } : human ? { marks: makeHumanMarks({ uv }) } : {}),
     ...(made ? { shape: made } : {}),
+    ...(maps ? { maps: { bytes: maps, type: '' } } : {}),
     ...hairIn(json, read, names),
     joints: names,
     places: beginnings(json.skins?.[skin], read, joints.length),

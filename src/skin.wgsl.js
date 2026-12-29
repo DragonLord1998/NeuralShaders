@@ -25,11 +25,15 @@ struct SkinSurface {
   flow: f32,       // how much water runs over it, 0 to 1; below 0: not known, then drops run where there is much sweat or water
   gathers: f32,    // how easily sweat gathers to beads, 0 to 1: 1 on brow and nose
   clear: f32,      // 0: where it mirrors the room, another part of the body stands in the way, 1: nothing does
+  rise: vec2f,     // from a map of its height, see skin_maps.js: metres that it rises from this pixel to the next, to the right and down
+  lost: f32,       // slopes of that map too fine to be seen, squared
+  rough: f32,      // from a map: 1 ordinary skin, 0.5 half as rough
+  shine: f32,      // from a map: 1 ordinary skin, 0 no shine, 2 twice as much
 }
 // Dry, resting skin of a middle tone, to be changed from there.
 fn skinAt(at: vec3f, normal: vec3f, toEye: vec3f, rest: vec3f, restNormal: vec3f) -> SkinSurface {
   return SkinSurface(at, normal, toEye, rest, restNormal, vec3f(0, -1, 0), vec3f(0), vec3f(0), vec3f(0), vec3f(0),
-    0, 0.1, 1, 0.35, 0, 0.35, 0, 0, 0, 1, 0, 0, 0, 0, vec3f(1), 0, 1, 0, 1, -1, 1, 1);
+    0, 0.1, 1, 0.35, 0, 0.35, 0, 0, 0, 1, 0, 0, 0, 0, vec3f(1), 0, 1, 0, 1, -1, 1, 1, vec2f(0), 0, 1, 1);
 }
 
 struct SkinReady {
@@ -68,6 +72,7 @@ fn skinReady(given: SkinSurface) -> SkinReady {
   let goose = domes(s.rest, s.restNormal, 0.0029, 0.36, 0.17, s.cold * bare * (1 - s.lip), foot, 3);
   slope += goose.slope;
   lost += 0.05 * s.cold * bare * smoothstep(0.0004, 0.0012, foot);
+  let deep = s.pores * max(bare, 0.4); let rise = s.rise * deep; lost += s.lost * deep * deep;   // of this very skin
 
   // Colour: brown lies in the top layer, blood under it, both uneven.
   let own = 1 - 0.75 * s.painted; let one = blotchAt(s, 0.23) * bare * own; let two = blotchAt(s, 0.071) * bare * own;
@@ -91,15 +96,15 @@ fn skinReady(given: SkinSurface) -> SkinReady {
   // The way light spreads was learned for skin: with a colour whiter than any skin more would come out than went in.
   r.base = clamp(underWater(r.base, mix(r.film.cover, 1.0, 0.83 * r.film.far) * bare * select(1.0, 1.5, s.flow >= 0 && s.wet > 0)), vec3f(0.002), vec3f(0.9));
 
-  r.fine = tilt(s.normal, s.atX, s.atY, vec2f(dot(slope, s.restX), dot(slope, s.restY)));
+  r.fine = tilt(s.normal, s.atX, s.atY, vec2f(dot(slope, s.restX), dot(slope, s.restY)) + rise);
   // Red light has forgotten the bumps when it comes out again, blue still shows them.
   r.red = normalize(mix(s.normal, r.fine, 0.18)); r.green = normalize(mix(s.normal, r.fine, 0.50)); r.blue = normalize(mix(s.normal, r.fine, 0.68));
   let drop = slope * (1 - r.film.smoother) * 0.5 + r.film.slope;
-  r.wetNormal = tilt(s.normal, s.atX, s.atY, vec2f(dot(drop, s.restX), dot(drop, s.restY)));
+  r.wetNormal = tilt(s.normal, s.atX, s.atY, vec2f(dot(drop, s.restX), dot(drop, s.restY)) + rise * (1 - r.film.smoother) * 0.5);
 
-  let rough = clamp(mix(0.60, 0.37, s.oil) - 0.03 * one, 0.2, 0.8);
+  let rough = clamp(mix(0.60, 0.37, s.oil) * s.rough - 0.03 * one, 0.2, 0.8);
   r.rough = sqrt(sqrt(clamp(pow(rough, 4) + min(lost, 0.14), 0.00004, 1)));
-  r.shine = mix(0.72, 1.0, s.oil); r.f0 = 0.028; r.s = s;
+  r.shine = mix(0.72, 1.0, s.oil) * s.shine; r.f0 = 0.028; r.s = s;
   return r;
 }
 

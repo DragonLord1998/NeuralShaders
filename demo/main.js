@@ -20,6 +20,7 @@ const set = {
   runs: 0,
   cold: 0,
   learned: true,
+  maps: true,
   side: 0.55,
   height: 0.6,
   strength: 1.7,
@@ -42,6 +43,7 @@ const SKIN = [
   ['Water and cold', ['sweat', 'Sweat', 0, 1], ['wet', 'Wet', 0, 1], ['runs', 'Running water', 0, 1], ['cold', 'Cold', 0, 1]],
 ];
 const EYE = ['Eye', ['iris', 'Colour'], ['pupil', 'Pupil', 0, 1], ['veins', 'Tired', 0, 1], ['tears', 'Tears', 0, 1]];
+const MAPS = ['Maps of the skin', ['maps', 'Bumps, roughness and shine']];
 const LIDS = ['Eyelids', ['closed', 'Closed', 0, 1]];
 const HAIR = ['Hair', ['dark', 'Brown pigment', 0, 8], ['red', 'Red pigment', 0, 4], ['rough', 'Dryness', 0.2, 0.6], ['wet', 'Wet', 0, 1]];
 const LOCKS = ['Hair', ['dye', 'Colour'], ['brow', 'Eyebrows'], ['stiff', 'Stiffness', 0, 1], ['rough', 'Dryness', 0.2, 0.6], ['wind', 'Wind', 0, 6]];
@@ -81,14 +83,15 @@ const VIEWS = {
   },
   Hair: { groups: [HAIR], make: () => [], hair: true, cam: { far: 0.42, ...turned(0.4) }, hint: 'A lock of 9,000 strands.' },
   Alex: {
-    groups: [...SKIN, EYE, LIDS, LOCKS],
-    make: async () => [await loadCharacter(ALEX, { shape: 'shapes/alex.shape' })],
+    groups: [MAPS, ...SKIN, EYE, LIDS, LOCKS],
+    make: async () => [await loadCharacter(ALEX, { shape: 'shapes/alex.shape', maps: 'maps/alex.jpg' })],
     dye: '#2e1d14', // the file says nearly black; brown goes with the eyebrows
     cam: { far: 0.72, yaw: 0.35, pitch: 0.02 },
     // role, how far from where its bone begins, distance, and from where
     look: {
       Face: ['head', [0, 0.075, 0.05], 0.72, 0.35],
       Eyes: ['head', [0, 0.088, 0.09], 0.2, 0.25],
+      Skin: ['head', [0.02, 0.1, 0.09], 0.26, 0.2],
       Lips: ['head', [0, 0.028, 0.09], 0.2, 0.3],
       Hair: ['head', [0, 0.0, 0], 1.3, 2.6],
       Hand: ['hand_l', [0.02, -0.09, 0.02], 0.34, 1.3],
