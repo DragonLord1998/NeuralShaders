@@ -20,6 +20,7 @@ import { Blink, lidsOf, underLids } from './lids.js';
 import { placesOf, pointsOf, rayComesNear } from './touch.js';
 import { browsOf, withoutBrows } from './brows.js';
 import { groom } from './groom.js';
+import { fullerLips, lighterLips } from './lips.js';
 import { creaseToFold, withoutShade } from './nose.js';
 import { createHair } from './hair.js';
 import { stopsOf } from './hair_moves.js';
@@ -339,6 +340,7 @@ const LOOK = {
    options.groom: how the hair of the file is made fuller, see groom.js: { times, lock, wave, stray, uneven, baby }; false: as it is in the file. Without it there
      are three strands for each one of the file, two where a finger is the pointer, as phones are slower.
    options.nose = false: leaves the crease beside the nose where, and as dark as, the picture of the skin has it, see nose.js.
+   options.lips = false: leaves lips as thin and as dark as the file has them, see lips.js.
    options.brows = false: leaves out the eyebrows that a face with two eyes is given, see brows.js, and leaves those that are painted on it.
    maps: { bytes, type } or an image: height, roughness and shine of its skin in one picture, laid on by uv, see skin_maps.js
    fine: { bytes, type, at: [left, top, wide, high] }: a part of its uv with smaller dots on top of these and of its colour, see skin_maps.js
@@ -423,7 +425,14 @@ export async function createCharacter(device, options, given) {
   // ---- eyebrows ----
   const face = faceOf(eyeballs),
     skins = parts.filter((p) => p.kind === 'skin'),
-    brows = options.brows === false || !face ? null : browsOf({ points: home, normals: homeNormals, faces }, skins, face, hang);
+    lips = options.lips !== false && face && fullerLips({ points: home, normals: homeNormals, faces }, skins, face, marks, [shape, asSkin], remake);
+  if (lips)
+    for (const p of skins)
+      for (const i of new Set(faces.subarray(p.from, p.from + p.count))) {
+        homes.set(home.subarray(3 * i, 3 * i + 3), 6 * i);
+        homes.set(homeNormals.subarray(3 * i, 3 * i + 3), 6 * i + 3);
+      }
+  const brows = options.brows === false || !face ? null : browsOf({ points: home, normals: homeNormals, faces }, skins, face, hang);
   if (brows) parts.push({ name: 'brows', kind: 'lashes', from: 0, count: 0, lashes: brows });
 
   // The eyes turn, the lids do not: so what is written about them follows.
@@ -507,6 +516,7 @@ export async function createCharacter(device, options, given) {
       const own = { points: home, uv, faces },
         clean = (image) => {
           if (options.nose !== false && creaseToFold(own, [p], face, pixelsOf(image, 1024))) image = withoutShade(image, own, [p], face);
+          if (lips) image = lighterLips(image, own, [p], face);
           return brows ? withoutBrows(image, own, [p], face) : image;
         };
       textures.push((p.picture = await pictureTexture(device, mesh.pictures[p.name], 1, face && p.kind === 'skin' ? clean : undefined)));
