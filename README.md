@@ -17,6 +17,7 @@ Everything in this list is tested in Chrome on an Intel laptop. We have not trie
 - [x] Eyelids that blink, close and go along with the eyes, also for faces that have none that move
 - [x] Hair as it grows: three fine strands for each one in the file, 42,700 for Alex, which gather in locks, wave a little, end unevenly and stand off here and there; no two hold quite the same pigment
 - [x] Eyebrows as hairs, some 560 on each side, rooted in the skin, and one side is not the mirror of the other; painted ones are taken off the skin
+- [x] Moles, freckles, broken vessels, spots and their marks, a scar, clogged pores and red patches on the face, with colour, height and roughness together, and not the same on both sides
 - [x] The crease beside the nose lies in the fold of the face, not as a red ring on the cheek
 - [x] Hair that moves on the graphics card: it swings, lies on head, neck and shoulders, blows in the wind, hangs in strands when wet, and comes to rest
 - [x] Maps of height, roughness and shine, so that Alex has pores, creases and oily places of its own
@@ -154,12 +155,21 @@ The time comes from `frame.dt`. Without a call they stay open. If the eyes have 
 
 #### Eyebrows
 
-A face with two eyes gets eyebrows of single hairs, see `brows.js`. At the nose they stand up, further out they lie along the brow, the lower ones upwards and the upper ones downwards. Each is rooted in the skin and goes with it, also when the lids move it or flesh does. Left and right differ in height, arch, fullness and every hair, because a face that is its own mirror looks made. Brows that are painted on the picture of the skin are taken off it when it is loaded, and the file stays as it is. A bump map of your own that has painted brows in it needs the same done to it.
+A face with two eyes gets eyebrows of single hairs, see `brows.js`. At the nose they stand up, further out they lie along the brow, the lower ones upwards and the upper ones downwards. Each is rooted in the skin and goes with it, also when the lids move it or flesh does. Left and right differ in height, arch, fullness and every hair, because a face that is its own mirror looks made. Brows that are painted on the picture of the skin are taken off it when it is loaded, if there are dark hairs on it at all, and the file stays as it is. A bump map of your own that has painted brows in it needs the same done to it.
 
 - `character.look({ fabric: { brows: { colour: '#48332a' } } })` gives them another colour. They do not follow the colour of the hair.
 - `createCharacter(device, { brows: false, ... }, mesh)` leaves them out, and the painted ones where they are.
 
 They all have one shape, fitted to the brows that were painted on Alex and stretched to how far the eyes are apart; Sam gets the same.
+
+#### Imperfections
+
+A face with two eyes gets what no real skin is without, see `flaws.js`: 8 moles, some of them raised, 190 freckles over nose and cheeks, 230 clogged pores, fine broken vessels beside the nostrils and on the cheeks, three spots with a red ring, the marks of older ones, a scar near the left eyebrow, uneven redness, darker skin under the eyes and a few dry places. Each is a place on the face, painted once when it is loaded onto a picture that only the face has. That picture lies on top of any skin, painted or plain, and changes colour, height and roughness together, so that a raised mole also catches the light. No normal map is needed for it: the slopes are worked out from the height, as they are for the maps of the skin. Limbs have none, because the left and right limbs of Alex share one place on the picture.
+
+- `character.look({ flaws: 0.7 })`, 0 to 1, sets how strong they are; in the demo it is the slider under "Imperfections".
+- `createCharacter(device, { flaws: { seed: 5, freckles: 60, pores: 100, vessels: 4 }, ... }, mesh)` deals them out anew; `flaws: false` leaves them all out.
+
+Where the moles, spots and marks are, how large and how dark, are choices of taste, not measured on anybody. Alex and Sam have the same ones.
 
 #### The crease beside the nose
 
@@ -238,6 +248,7 @@ Hair was combed as it is in the file, and that is how it comes to rest. Four sec
 | `prints.js` | patterns for fabric, as small pictures made from numbers |
 | `groom.js` | `groom(hair)` makes the hair of a file fuller; no graphics card needed |
 | `brows.js` | eyebrows as hairs, and a picture of skin without painted ones |
+| `flaws.js` | moles, freckles, vessels, spots, a scar and the like, painted on top of any skin |
 | `nose.js` | the painted crease beside the nose brought to the fold of the face, and made weaker |
 | `bare.js` | the colour of the skin where a suit gives way: `skinUnder` |
 | `eye.wgsl.js`, `hair.wgsl.js`, `fabric.wgsl.js` | the same pattern: surface, ready, lit, around; `dropsShine` in the last one is for the drops that stand on soaked cloth |
@@ -323,6 +334,7 @@ This opens a real Chrome without a window; to use one that is installed already:
 - the shade of hair and of a loose net makes skin darker, not redder, and lies evenly on the neck of Alex
 - the fuller hair of Alex grows only where hair grows in the file; the eyebrows lie on the skin, go with it and are not each other's mirror, and painted ones are gone from the picture while the rest of it stays (`tests/brows.mjs`)
 - a painted crease beside the nose is found and comes to lie in the fold, the skin is nowhere folded over, and an even skin stays as it is (`tests/nose.mjs`)
+- moles, freckles, vessels, spots and the scar lie on the skin of the face, not on eyes or limbs, are the same every time and not the same on both sides (`tests/flaws.mjs`)
 - a ray that passes beside the ball or beside Alex finds the skin next to it, and the next place if that one is hidden
 - on made-up graphics cards of different speed the picture gets fewer points until it is in time, more when there is time again, and does not go to and fro
 - the picture of a character keeps its colours and still flushes; lashes take the same light from near and from afar

@@ -298,6 +298,16 @@ export function withoutBrows(image, { points: x, uv, faces }, parts, face, shade
     { data } = sheet,
     much = new Float32Array(w * h);
   for (const [i, j, m] of spots) if (i >= l && j >= t && i < l + w && j < t + h) much[i - l + w * (j - t)] = Math.max(much[i - l + w * (j - t)], m);
+  // Without dark hairs on it the picture has no brows, and stays as it is.
+  {
+    const light = (at) => data[4 * at] + data[4 * at + 1] + data[4 * at + 2],
+      mean = (list) => list.reduce((sum, at) => sum + light(at) / list.length, 0),
+      on = [],
+      beside = [];
+    much.forEach((m, at) => (m > 0.95 ? on.push(at) : m > 0 && m < 0.3 && beside.push(at)));
+    const even = mean(beside);
+    if (on.filter((at) => light(at) < 0.72 * even).length < 0.002 * on.length) return image;
+  }
   // Smaller and smaller pictures of what is left; from the smallest one back, each fills the gaps of the next larger one.
   const levels = [{ w, h, c: new Float32Array(4 * w * h) }];
   for (let i = 0; i < w * h; i++) if (much[i] === 0) levels[0].c.set([data[4 * i], data[4 * i + 1], data[4 * i + 2], 1], 4 * i);

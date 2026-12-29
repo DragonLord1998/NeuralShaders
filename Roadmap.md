@@ -9,6 +9,7 @@ This list is brought up to date with every change that finishes something. "Done
 - [x] Skin from the lightest to the darkest, with light that travels inside it, pores and redness
 - [x] Eyes, eyelids that blink, lashes, lips and nails
 - [x] Hair with three times the strands, in locks, with uneven ends, and eyebrows of single hairs that are not each other's mirror
+- [x] Moles, freckles, broken vessels, spots, a scar and uneven redness on the face
 - [x] The crease beside the nose where the face has its fold
 - [x] Hair that moves, lies on pillows and gets wet
 - [x] Sweat as a shine, then beads, and water that runs or clings
