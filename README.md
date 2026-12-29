@@ -55,7 +55,7 @@ npm start            # or: python3 -m http.server 8080 --directory ..
 
 Open <http://localhost:8080/NeuralShaders/> in a browser with WebGPU. Drag to turn, pinch or scroll to come closer, tap to press the skin. "Skin" under "Look at" goes close to Alex's face, and the switch "Bumps, roughness and shine" shows it with and without its maps; under "Skin of Alex" the new skin can be compared with the one before. If [NeuralCharacterEngine](https://github.com/DragonLord1998/NeuralCharacterEngine) lies next to this folder, its free characters Alex and Sam are there too: they look at you, blink, turn, nod and bend down, so that the hair has something to do. Any other `.glb` character can be dropped onto the page.
 
-**The same people everywhere.** `src/people.js` says who there is and what each of them is made of: the `.glb`, the shape, the maps, the picture of the skin, the finer face and the colour of the hair. This demo, `show/show.js` (and with it the demos of NeuralBody and NeuralMotion), [NeuralStudio](https://github.com/DragonLord1998/NeuralStudio) and the designer of [NeuralCloth](https://github.com/DragonLord1998/NeuralCloth) all take them from there while they run, so a change in that file, or in how `createCharacter` draws, is seen in all of them at once. No page should name these files itself.
+**The same people everywhere.** `src/people.js` says who there is and what each of them is made of: the `.glb`, the shape, the maps, the picture of the skin, the finer face and the colour of the hair. This demo, `show/show.js` (and with it the demos of NeuralBody and NeuralMotion), [NeuralStudio](https://github.com/DragonLord1998/NeuralStudio) the designer of [NeuralCloth](https://github.com/DragonLord1998/NeuralCloth) and the character creator of [NeuralCharacterEngine](https://github.com/DragonLord1998/NeuralCharacterEngine) all take them from there while they run, so a change in that file, or in how `createCharacter` draws, is seen in all of them at once. No page should name these files itself. Pictures that were saved, such as those of the outfits in NeuralCloth, have to be made anew.
 
 ```js
 import { PEOPLE, createCharacter, loadCharacter, readPerson } from './src/index.js';
@@ -100,6 +100,8 @@ character.offset(points);                        // metres, added before the bon
 character.offset(skin.offset, skin.normals);     // the same with what the flesh of NeuralBody gives, flesh.at(time)
 character.dents(clothes.dents);                  // where clothes press the skin in: an array, or a buffer on the card
 character.hide(clothes.hidden);                  // skin under clothes that need not be drawn
+
+character.card;                                  // { at, hang, bones, home }: its buffers, for a page that works out the shape on the card itself
 
 character.prepare(encoder, frame);               // moves the hair and draws the shadow map, before the picture
 character.draw(pass, frame);                     // into a pass that is already open

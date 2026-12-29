@@ -241,6 +241,11 @@ export class HairMoves {
     if (wind) this.wind = wind;
   }
 
+  // Has it come to rest? Then another picture without a change of the body would look the same.
+  get still() {
+    return this.quiet >= 4.2 && Math.abs(this.soaked - this.wet) <= 0.002 && !this.wind.some((v) => v);
+  }
+
   // Goes on by dt seconds. strands: how many will be drawn. times: timestampWrites, to measure it.
   move(encoder, dt, strands, times) {
     const { device, passes, memory, G, K } = this;

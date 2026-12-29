@@ -206,6 +206,7 @@ export async function createHair(device, options, given) {
   };
   const strands = {
     moves, // null if it has no guides
+    card: { strands: buffers.strands, count, points }, // on the card: x, y, z in the room and openness, for each point of each strand
     shade: [0, 0, 0], // the matt part of its colour, for the skin it grows from
     // the same strands somewhere else: count x points x 3
     points(at) {

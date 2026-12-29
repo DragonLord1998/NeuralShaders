@@ -559,9 +559,9 @@ export async function createCharacter(device, options, given) {
     closed = 0;
   const plain = skinColourOf(look.tone, 0).map((v) => 1 / v);
   const buffers = {
-    at: filled(device, now, U.VERTEX),
+    at: filled(device, now, U.VERTEX | U.STORAGE),
     home: filled(device, homes, U.VERTEX),
-    hang: filled(device, hang, U.VERTEX),
+    hang: filled(device, hang, U.VERTEX | U.STORAGE),
     shape: filled(device, shape, U.VERTEX),
     marks: filled(device, marks, U.VERTEX),
     values: filled(device, values, U.VERTEX),
@@ -855,6 +855,10 @@ export async function createCharacter(device, options, given) {
       for (const p of parts) if (p.lashes?.follow(x)) device.queue.writeBuffer(p.memory[0], 0, p.lashes.lines);
       strands?.moves?.offset(by);
     },
+    // For a page that shapes the body on the card itself, as the character creator does: at holds six numbers for every point, its place and its direction before
+    // the bones move it. offset() fills it, and a pass of your own may write over that before prepare(). home: what it held at first; hang: four bones
+    // (uint16) and their shares (unorm16) for every point; bones: three rows of four for each, as pose() has them and those of the lids at the end
+    card: { at: buffers.at, hang: buffers.hang, bones: buffers.bones, home: now.slice() },
     // How far something presses the skin in, metres, n x 3 as offset, but without another shape for the light: an array, or { buffer, offset, size } on the
     // card, as NeuralCloth gives it. null: none
     dents(given) {
