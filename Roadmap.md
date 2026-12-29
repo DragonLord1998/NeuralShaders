@@ -11,6 +11,7 @@ This list is brought up to date with every change that finishes something. "Done
 - [x] Hair with three times the strands, in locks, with uneven ends, and eyebrows of single hairs that are not each other's mirror
 - [x] Moles, freckles, broken vessels, spots, a scar and uneven redness on the face
 - [x] Vessels and red, wet flesh in the corners of the eyes, the shade that lids throw on the ball, with a slider, wrinkles under the eyes, and lashes of uneven length
+- [x] A fuller upper lip for Alex, without the dark painted line
 - [x] Shadows on skin that get softer the further away the thing is that throws them, and a portrait light in the demo
 - [x] The crease beside the nose where the face has its fold
 - [x] Hair that moves, lies on pillows and gets wet

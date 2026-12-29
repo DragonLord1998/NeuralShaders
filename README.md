@@ -180,6 +180,10 @@ Where the moles, spots and marks are, how large and how dark, are choices of tas
 
 What to change was found by letting Nano Banana and GPT Image turn a picture of this renderer into a photo, and looking at the difference. Nothing of those pictures is in this repo.
 
+#### Lips
+
+The red of Alex's upper lip turned under right below its edge and looked at the floor, so from in front it was a dark, flat band. `lips.js` finds such a lip when the character is made. It brings the upper lip forward by up to 3.3 mm and the lower one by 2 mm, gives the upper one a round front, evens out the normals, and makes the upper lip and the dark line painted where the lips meet as light as the lower one. The files stay as they are. The numbers are Alex's and were chosen by eye; lips that are round already, as Sam's, are left alone. `createCharacter(device, { lips: false, ... }, mesh)` leaves them as in the file.
+
 #### Light on a face
 
 In the demo Alex and Sam now stand under one lamp from above and beside them, with little light from the room, so that brow, nose, lips and chin throw shade. `light` and the sliders under "Light" still set it; the other views keep the light they had.
@@ -265,6 +269,7 @@ Hair was combed as it is in the file, and that is how it comes to rest. Four sec
 | `brows.js` | eyebrows as hairs, and a picture of skin without painted ones |
 | `flaws.js` | moles, freckles, vessels, spots, a scar and the like, painted on top of any skin |
 | `nose.js` | the painted crease beside the nose brought to the fold of the face, and made weaker |
+| `lips.js` | lips that are too thin made fuller, and the dark line painted between them lighter |
 | `bare.js` | the colour of the skin where a suit gives way: `skinUnder` |
 | `eye.wgsl.js`, `hair.wgsl.js`, `fabric.wgsl.js` | the same pattern: surface, ready, lit, around; `dropsShine` in the last one is for the drops that stand on soaked cloth |
 | `hair_moves.wgsl.js` | six compute passes that move hair; `hair_moves.js` runs them |
@@ -348,6 +353,7 @@ This opens a real Chrome without a window; to use one that is installed already:
 - a character file is read with its picture, marks and hair, and with its shape file, but not with that of another; the shape files in this repo belong to the characters as they are now
 - the shade of hair and of a loose net makes skin darker, not redder, and lies evenly on the neck of Alex
 - the fuller hair of Alex grows only where hair grows in the file; the eyebrows lie on the skin, go with it and are not each other's mirror, and painted ones are gone from the picture while the rest of it stays (`tests/brows.mjs`)
+- Alex's lips come forward without a step, nothing else moves, the red of the upper lip looks less at the floor, and Sam's lips stay (`tests/lips.mjs`)
 - a painted crease beside the nose is found and comes to lie in the fold, the skin is nowhere folded over, and an even skin stays as it is (`tests/nose.mjs`)
 - moles, freckles, vessels, spots and the scar lie on the skin of the face, not on eyes or limbs, are the same every time and not the same on both sides; wrinkles and shade lie round the eyes (`tests/flaws.mjs`)
 - uneven lashes are never longer than those of the file, the same every time, and go along with the lids (`tests/lids.mjs`)

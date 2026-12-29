@@ -103,10 +103,17 @@ export function withoutShade(image, mesh, parts, face, much = 0.5) {
     reach = 5, // mm
     where = (px, py) => [Math.abs(px - face.at[0]) / mm, (face.at[1] - py) / mm];
   const { spots, box } = spotsOf(list, mesh, W, H, (px, py) => fade(away(...where(px, py)) / reach));
-  if (!spots.length) return image;
-  const step = Math.max(1, Math.round(W / 400)), // pixels; what is finer than this stays
-    [l, t] = [Math.max(0, box[0] - 2 * step), Math.max(0, box[1] - 2 * step)],
-    [w, h] = [Math.min(W, box[2] + 2 * step + 1) - l, Math.min(H, box[3] + 2 * step + 1) - t],
+  return spots.length ? lifted(image, spots, box, { much }) : image;
+}
+
+/* The picture with dark places made as light as the skin around them, or as the places of like: { spots, box }. What is finer than step pixels stays. Gives a canvas.
+   spots, box: from spotsOf, much: how much of the shade goes, 0 to 1 */
+export function lifted(image, spots, box, { much, like, step = image.width / 400 }) {
+  const [W, H] = [image.width, image.height],
+    around = like ? box.map((v, k) => (k < 2 ? Math.min : Math.max)(v, like.box[k])) : box;
+  step = Math.max(1, Math.round(step));
+  const [l, t] = [Math.max(0, around[0] - 2 * step), Math.max(0, around[1] - 2 * step)],
+    [w, h] = [Math.min(W, around[2] + 2 * step + 1) - l, Math.min(H, around[3] + 2 * step + 1) - t],
     paper = new OffscreenCanvas(W, H),
     pen = paper.getContext('2d', { willReadFrequently: true });
   pen.drawImage(image, 0, 0);
@@ -133,9 +140,9 @@ export function withoutShade(image, mesh, parts, face, much = 0.5) {
   const even = [0, 0, 0];
   let all = 0;
   const most = new Map();
-  for (const [i, j, m] of spots) {
-    most.set(i + W * j, Math.max(m, most.get(i + W * j) || 0));
-    if (m > 0.1) continue;
+  for (const [i, j, m] of spots) most.set(i + W * j, Math.max(m, most.get(i + W * j) || 0));
+  for (const [i, j, m] of like ? like.spots : spots) {
+    if (!like && m > 0.1) continue;
     for (let k = 0; k < 3; k++) even[k] += data[4 * (i - l + w * (j - t)) + k];
     all++;
   }
