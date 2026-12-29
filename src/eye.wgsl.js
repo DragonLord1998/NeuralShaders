@@ -81,8 +81,8 @@ fn eyeReady(s: EyeSurface) -> EyeReady {
   }
   // Lids stand over the ball like walls, the upper one higher and with lashes: a place d beside a wall of height h sees the share d / sqrt(d2 + h2) of what
   // lay behind it, and what the wall gives back is red.
-  let d = max(s.lids.xy, vec2f(0)) + vec2f(0.00025, 0.0003); let wall = d / sqrt(d * d + vec2f(0.0024 * 0.0024, 0.0010 * 0.0010));
-  let sees = wall.x * mix(0.35, 1.0, wall.y) * (1 - 0.50 * corner * corner * (1 - 0.6 * r.flesh));
+  let d = max(s.lids.xy - vec2f(0.0010, 0.0002), vec2f(0)) + vec2f(0.0005, 0.0003); let wall = d / sqrt(d * d + vec2f(0.0040 * 0.0040, 0.0016 * 0.0016));
+  let sees = wall.x * mix(0.35, 1.0, wall.y) * (1 - 0.60 * corner * corner * (1 - 0.6 * r.flesh));
   r.under = mix(vec3f(1), pow(vec3f(clamp(sees, 0.02, 1)), vec3f(0.88, 1.06, 1.12)), s.shade);
   r.shine = smoothstep(0.04, 0.30, s.open) * mix(0.5, 1.0, s.tears);
   return r;
