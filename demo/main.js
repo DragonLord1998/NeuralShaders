@@ -1,20 +1,15 @@
 // The demo: shows each shape with the finished parts of the kit, as any other page would use them. This file owns the camera, the light and the open pass.
-import { SkinState, createCharacter, createHair, createScreen, growLock, loadCharacter } from '../src/index.js';
+import { PEOPLE, SkinState, createCharacter, createHair, createScreen, growLock, loadCharacter } from '../src/index.js';
 import { ball, ear, finger, mouth } from './shapes.js';
 import { MOVES, poseOf, standing } from './pose.js';
 
 const $ = (id) => document.getElementById(id);
-// the free example characters, if that repo lies next to this one
-const ALEX = '../NeuralCharacterEngine/examples/alex.glb',
-  SAM = '../NeuralCharacterEngine/examples/sam.glb';
 // The skin of Alex: colour, and height, roughness and shine; on top of them the front of the face with smaller dots. That one is four tiles of 4096 x 3328 at full size
-// and takes some 300 MB on the graphics card, too much for phones; else it has half as many dots each way.
-const FACE = [0.609375, 0.2099609375, 0.28125, 0.45703125],
-  skin = (face) => ({ maps: 'maps/alex.jpg', pictures: { skin: 'maps/alex_colour.jpg' }, fine: { url: face, at: FACE } });
+// and takes some 300 MB on the graphics card, too much for phones; else it has half as many dots each way. What Alex wears everywhere is said in src/people.js.
 const SKINS = {
-  New: skin('maps/alex_face.jpg'),
-  'New, full size': skin('maps/4k/alex_face.jpg'),
-  Before: { maps: 'maps/before/alex.jpg' },
+  New: {},
+  'New, full size': { fine: { ...PEOPLE.alex.fine, url: 'maps/4k/alex_face.jpg' } },
+  Before: { maps: 'maps/before/alex.jpg', pictures: {}, fine: null },
 };
 let worn = 'New';
 const SAMPLES = 4;
@@ -61,7 +56,7 @@ const LIDS = ['Eyelids', ['closed', 'Closed', 0, 1], ['lidShade', 'Shade on the 
 const HAIR = ['Hair', ['dark', 'Brown pigment', 0, 8], ['red', 'Red pigment', 0, 4], ['rough', 'Dryness', 0.2, 0.6], ['wet', 'Wet', 0, 1]];
 const LOCKS = ['Hair', ['dye', 'Colour'], ['brow', 'Eyebrows'], ['stiff', 'Stiffness', 0, 1], ['rough', 'Dryness', 0.2, 0.6], ['wind', 'Wind', 0, 6]];
 // for a face: one lamp from above and beside it, and little else, so that brow, nose and chin throw shade
-const PORTRAIT = { side: 0.7, height: 0.88, strength: 2.2, room: 0.2 };
+const PORTRAIT = { side: 0.7, height: 0.72, strength: 2.1, room: 0.24 };
 const LIGHT = [
   'Light',
   ['side', 'Around', -3.14, 3.14],
@@ -99,9 +94,8 @@ const VIEWS = {
   Hair: { groups: [HAIR], make: () => [], hair: true, cam: { far: 0.42, ...turned(0.4) }, hint: 'A lock of 9,000 strands.' },
   Alex: {
     groups: [FLAWS, MAPS, ...SKIN, EYE, LIDS, LOCKS],
-    make: async () => [await loadCharacter(ALEX, { shape: 'shapes/alex.shape', ...SKINS[worn] })],
+    make: async () => [await loadCharacter(PEOPLE.alex.file, { ...PEOPLE.alex, ...SKINS[worn] })],
     light: PORTRAIT,
-    dye: '#2e1d14', // the file says nearly black; brown goes with the eyebrows
     cam: { far: 0.72, yaw: 0.35, pitch: 0.02 },
     // role, how far from where its bone begins, distance, and from where
     look: {
@@ -117,7 +111,7 @@ const VIEWS = {
   },
   Sam: {
     groups: [FLAWS, ...SKIN, EYE, LIDS, ['Hair', ['brow', 'Eyebrows']]],
-    make: async () => [await loadCharacter(SAM, { shape: 'shapes/sam.shape' })],
+    make: async () => [await loadCharacter(PEOPLE.sam.file, PEOPLE.sam)],
     light: PORTRAIT,
     cam: { far: 0.85, yaw: 0.35, pitch: 0.02 },
     look: { Face: ['head', [0, 0.08, 0.05], 0.85, 0.35], Whole: ['hips', [0, -0.1, 0], 3.4, 0.35] },
@@ -267,7 +261,7 @@ async function show(name) {
   if (view.look) {
     shown.matrices = poseOf(meshes[0], standing({}, 0));
     lookAt(Object.values(view.look)[0]);
-    if (parts[0].hair) set.dye = view.dye || parts[0].hairColour;
+    if (parts[0].hair) set.dye = parts[0].hairColour;
   }
   if (view.light) Object.assign(set, view.light);
   else if (old?.view.light) Object.assign(set, { side: 0.55, height: 0.6, strength: 1.7, room: 0.32 });
@@ -587,7 +581,6 @@ addEventListener('drop', async (e) => {
   const url = URL.createObjectURL(file);
   VIEWS.Alex.make = async () => [await loadCharacter(url)];
   VIEWS.Alex.skins = false;
-  VIEWS.Alex.dye = null;
   await show('Alex');
 });
 

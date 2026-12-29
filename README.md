@@ -55,6 +55,15 @@ npm start            # or: python3 -m http.server 8080 --directory ..
 
 Open <http://localhost:8080/NeuralShaders/> in a browser with WebGPU. Drag to turn, pinch or scroll to come closer, tap to press the skin. "Skin" under "Look at" goes close to Alex's face, and the switch "Bumps, roughness and shine" shows it with and without its maps; under "Skin of Alex" the new skin can be compared with the one before. If [NeuralCharacterEngine](https://github.com/DragonLord1998/NeuralCharacterEngine) lies next to this folder, its free characters Alex and Sam are there too: they look at you, blink, turn, nod and bend down, so that the hair has something to do. Any other `.glb` character can be dropped onto the page.
 
+**The same people everywhere.** `src/people.js` says who there is and what each of them is made of: the `.glb`, the shape, the maps, the picture of the skin, the finer face and the colour of the hair. This demo, `show/show.js` (and with it the demos of NeuralBody and NeuralMotion), [NeuralStudio](https://github.com/DragonLord1998/NeuralStudio) and the designer of [NeuralCloth](https://github.com/DragonLord1998/NeuralCloth) all take them from there while they run, so a change in that file, or in how `createCharacter` draws, is seen in all of them at once. No page should name these files itself.
+
+```js
+import { PEOPLE, createCharacter, loadCharacter, readPerson } from './src/index.js';
+
+const mesh = await loadCharacter(PEOPLE.alex.file, PEOPLE.alex);
+const { mesh: sam, file } = await readPerson('sam', async (address) => (await fetch(address)).arrayBuffer()); // for pages that load files in their own way
+```
+
 **A stage for your own demo.** `show/show.js` makes a page with somebody on a floor with a line every metre, light and shadow, a panel for phone, tablet and mouse, and fingers that turn the picture. The demos of [NeuralMotion](https://github.com/DragonLord1998/NeuralMotion/blob/main/demo/main.js) and [NeuralBody](https://github.com/DragonLord1998/NeuralBody/blob/main/demo/main.js) are built on it, and `show/visit.mjs` opens such a page in a real browser and checks it:
 
 ```js
@@ -75,7 +84,7 @@ The page also needs `show/show.css`.
 ```js
 import { createCharacter, loadCharacter } from './src/index.js';
 
-const mesh = await loadCharacter('alex.glb', { shape: 'shapes/alex.shape', maps: 'maps/alex.jpg', pictures: { skin: 'maps/alex_colour.jpg' }, fine: { url: 'maps/alex_face.jpg', at: [0.609375, 0.2099609375, 0.28125, 0.45703125] } }); // shape spares one or two seconds, maps give it skin of its own, pictures another colour than the file has, fine smaller dots on the front of the face; none is needed
+const mesh = await loadCharacter('alex.glb', { hair: '#2e1d14', shape: 'shapes/alex.shape', maps: 'maps/alex.jpg', pictures: { skin: 'maps/alex_colour.jpg' }, fine: { url: 'maps/alex_face.jpg', at: [0.609375, 0.2099609375, 0.28125, 0.45703125] } }); // shape spares one or two seconds, maps give it skin of its own, pictures another colour than the file has, fine smaller dots on the front of the face, hair another colour of hair; none is needed. For Alex and Sam `PEOPLE` has all of it, see above
 const character = await createCharacter(device, { format, depth: 'depth24plus', samples: 4 }, mesh);
 character.look({ tone: 0.6, oil: 0.4, iris: '#5b7f8c', hair: '#8a3f1f' }); // tone and hair: null, and they are as the character came
 character.look({ bare: 1 });                     // somebody wears clothes: the suit gives way to skin, all but what always stays covered, see below
@@ -204,7 +213,7 @@ What to change was found by letting Nano Banana and GPT Image turn a picture of 
 
 #### Lips
 
-The red of Alex's upper lip turned under right below its edge and looked at the floor, so from in front it was a dark, flat band. `lips.js` finds such a lip when the character is made. It brings the upper lip forward by up to 3.3 mm and the lower one by 2 mm, gives the upper one a round front, evens out the normals, and makes the upper lip and the dark line painted where the lips meet as light as the lower one. Where the lips touch, no light of the room is mirrored, or a grey line would show there. The files stay as they are. The numbers are Alex's and were chosen by eye; lips that are round already, as Sam's, are left alone. `createCharacter(device, { lips: false, ... }, mesh)` leaves them as in the file.
+The red of Alex's upper lip turned under right below its edge and looked at the floor, so from in front it was a dark, flat band. `lips.js` finds such a lip when the character is made. It brings the upper lip forward by up to 3.3 mm and the lower one by 2 mm, gives the upper one a round front, evens out the normals, and makes the upper lip and the dark line painted where the lips meet as light as the lower one, and the corners of the mouth, which were nearly black, half as light as the cheek beside them. Where the lips touch, no light of the room is mirrored, or a grey line would show there. The files stay as they are. The numbers are Alex's and were chosen by eye; lips that are round already, as Sam's, are left alone. `createCharacter(device, { lips: false, ... }, mesh)` leaves them as in the file.
 
 #### Light on a face
 
@@ -287,6 +296,7 @@ Hair was combed as it is in the file, and that is how it comes to rest. Four sec
 | `skin_maps.js` | height, roughness and shine from a picture: `mapsAt`; `skinMapTextures(device, picture)` lays them down |
 | `relief.js` | the grooves of muscles that pull: `leaning` turns the normal, `reliefTexture(device, { size, data })` lays their picture down |
 | `prints.js` | patterns for fabric, as small pictures made from numbers |
+| `people.js` | who there is, and what each is made of, for every page: `PEOPLE`, `filesOf`, `readPerson` |
 | `groom.js` | `groom(hair)` makes the hair of a file fuller; no graphics card needed |
 | `brows.js` | eyebrows as hairs, and a picture of skin without painted ones |
 | `flaws.js` | moles, freckles, vessels, spots, a scar and the like, painted on top of any skin |
@@ -376,6 +386,7 @@ This opens a real Chrome without a window; to use one that is installed already:
 - the shade of hair and of a loose net makes skin darker, not redder, and lies evenly on the neck of Alex
 - the fuller hair of Alex grows only where hair grows in the file; the eyebrows lie on the skin, go with it and are not each other's mirror, and painted ones are gone from the picture while the rest of it stays (`tests/brows.mjs`)
 - Alex's lips come forward without a step, nothing else moves, the red of the upper lip looks less at the floor, and Sam's lips stay (`tests/lips.mjs`)
+- everybody in `people.js` comes with all their files, for a page that hands over buffers or views, and with less if a file is missing (`tests/people.mjs`)
 - a painted crease beside the nose is found and comes to lie in the fold, the skin is nowhere folded over, and an even skin stays as it is (`tests/nose.mjs`)
 - moles, freckles, vessels, spots and the scar lie on the skin of the face, not on eyes or limbs, are the same every time and not the same on both sides; wrinkles and shade lie round the eyes (`tests/flaws.mjs`)
 - uneven lashes are never longer than those of the file, the same every time, and go along with the lids (`tests/lids.mjs`)

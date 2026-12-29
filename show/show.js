@@ -7,14 +7,8 @@
 //   show.run((dt) => { drawing.pose(bones); return { things: [drawing], tall: 1.7, places, middle: [x, z] }; });
 //
 // The pointer turns the picture, comes closer and moves it. It never touches anybody.
-import { createCharacter, readCharacter } from '../src/index.js';
+import { createCharacter, readCharacter, readPerson } from '../src/index.js';
 import { Stage } from './stage.js';
-
-const ENGINE = new URL('../../NeuralCharacterEngine/examples/', import.meta.url),
-  SHAPES = new URL('../shapes/', import.meta.url),
-  MAPS = { alex: new URL('../maps/alex.jpg', import.meta.url) },
-  COLOURS = { alex: new URL('../maps/alex_colour.jpg', import.meta.url) },
-  FACES = { alex: { url: new URL('../maps/alex_face.jpg', import.meta.url), at: [0.609375, 0.2099609375, 0.28125, 0.45703125] } }; // see tools/alex_face.py
 
 export const el = (tag, set = {}, ...inside) => {
   const e = Object.assign(document.createElement(tag), set);
@@ -142,19 +136,18 @@ class Show {
     };
   }
 
-  /** name: 'alex' or 'sam', or the address of a .glb -> { mesh, drawing, file } */
+  /** name: one of PEOPLE in ../src/people.js, or the address of a .glb -> { mesh, drawing, file } */
   async character(name) {
-    const own = /^\w+$/.test(name),
-      get = async (at, must = true) => {
+    const get = async (at) => {
         const r = await fetch(at).catch(() => null);
-        if (r?.ok) return r.arrayBuffer();
-        if (must) throw Error(`${String(at).split('/').pop()} could not be loaded. It lies in NeuralCharacterEngine, which has to stand beside this folder.`);
-        return null;
+        return r?.ok ? r.arrayBuffer() : null;
       },
-      [file, shape, maps, skin, face] = await Promise.all([get(own ? new URL(`${name}.glb`, ENGINE) : name), own ? get(new URL(`${name}.shape`, SHAPES), false) : null, MAPS[name] ? get(MAPS[name], false) : null, COLOURS[name] ? get(COLOURS[name], false) : null, FACES[name] ? get(FACES[name].url, false) : null]),
-      mesh = readCharacter(file, { shape, maps, pictures: skin ? { skin } : {}, fine: face && { bytes: face, at: FACES[name].at } }),
+      known = /^\w+$/.test(name),
+      file = known ? null : await get(name);
+    if (!known && !file) throw Error(`${String(name).split('/').pop()} could not be loaded`);
+    const { mesh, file: data } = known ? await readPerson(name, get) : { mesh: readCharacter(file), file },
       drawing = await createCharacter(this.stage.device, this.stage.options, mesh);
-    return { mesh, drawing, file };
+    return { mesh, drawing, file: data };
   }
 
   /** each(dt) -> what `draw` of stage.js wants, and `middle`, where on the floor somebody is; or null as long as there is nothing */
