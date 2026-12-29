@@ -11,6 +11,7 @@ This list is brought up to date with every change that finishes something. "Done
 - [x] Hair with three times the strands, in locks, with uneven ends, and eyebrows of single hairs that are not each other's mirror
 - [x] Moles, freckles, broken vessels, spots, a scar and uneven redness on the face
 - [x] Vessels and red, wet flesh in the corners of the eyes, the shade that lids throw on the ball, with a slider, wrinkles under the eyes, and lashes of uneven length
+- [x] Shadows on skin that get softer the further away the thing is that throws them, and a portrait light in the demo
 - [x] The crease beside the nose where the face has its fold
 - [x] Hair that moves, lies on pillows and gets wet
 - [x] Sweat as a shine, then beads, and water that runs or clings
@@ -26,6 +27,7 @@ This list is brought up to date with every change that finishes something. "Done
 - [x] Alex and Sam in a dress while they walk, stretch, jump and sit, looked at from near
 - [x] Maps of height, roughness and shine for the skin of Alex, with a switch in the demo that takes them away
 - [x] A new skin for Alex at 4K for head and body each, not the same on both sides of the face, with a switch in the demo to the one before
+- [x] The front of Alex's face in four tiles of 4K, with pores and fine lines of 0.03 mm, and a lighter version for phones
 - [x] `show/`: a small stage with a panel for phone, tablet and mouse, which the demos of NeuralBody and NeuralMotion share
 
 ## In progress
@@ -34,6 +36,7 @@ This list is brought up to date with every change that finishes something. "Done
 
 ## Next
 
+- [ ] Neck, ears and hands of Alex as fine as the front of the face
 - [ ] Left and right limbs of Alex with pictures of their own; now they share one
 - [ ] The map of how light scatters in the skin of Alex used by the shader: the file is there, but it is still worked out from the shape
 - [ ] Down on the skin

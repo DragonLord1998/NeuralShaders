@@ -75,7 +75,7 @@ The page also needs `show/show.css`.
 ```js
 import { createCharacter, loadCharacter } from './src/index.js';
 
-const mesh = await loadCharacter('alex.glb', { shape: 'shapes/alex.shape', maps: 'maps/alex.jpg', pictures: { skin: 'maps/alex_colour.jpg' } }); // shape spares one or two seconds, maps give it skin of its own, pictures another colour than the file has; none is needed
+const mesh = await loadCharacter('alex.glb', { shape: 'shapes/alex.shape', maps: 'maps/alex.jpg', pictures: { skin: 'maps/alex_colour.jpg' }, fine: { url: 'maps/alex_face.jpg', at: [0.609375, 0.2099609375, 0.28125, 0.45703125] } }); // shape spares one or two seconds, maps give it skin of its own, pictures another colour than the file has, fine smaller dots on the front of the face; none is needed
 const character = await createCharacter(device, { format, depth: 'depth24plus', samples: 4 }, mesh);
 character.look({ tone: 0.6, oil: 0.4, iris: '#5b7f8c', hair: '#8a3f1f' }); // tone and hair: null, and they are as the character came
 character.look({ bare: 1 });                     // somebody wears clothes: the suit gives way to skin, all but what always stays covered, see below
@@ -134,7 +134,9 @@ From afar bumps become too fine to be seen. What they would scatter is added to 
 
 A colour picture of your own goes in with `pictures: { material: url }`, in place of the one in the file (`readCharacter` takes `pictures: { material: bytes }`).
 
-![Alex's skin before, and with the new maps and the crease beside the nose moved into its fold](docs/skin.jpg)
+A part of the skin can have far smaller dots, without a larger picture for all the rest: `fine: { url, at: [left, top, wide, high] }` lays one more picture on that part of the uv (`readCharacter` takes `fine: { bytes, at }`). It holds only what the others are too coarse for. Red is height on top of theirs, 128 none. Green is how much lighter the colour is, 128 as it is, and 96 steps more twice as light. It has to end in 128 at its edges; then no border is seen.
+
+![Alex's face before, and with the new skin and its finer front](docs/skin.jpg)
 
 Alex has these, all made by `python tools/alex_maps.py`:
 
@@ -142,17 +144,19 @@ Alex has these, all made by `python tools/alex_maps.py`:
 | --- | --- | --- |
 | `maps/alex_colour.jpg` | 4096 x 2048 | colour, without painted brows, as they are hairs now; a picture without them is left as it is at load |
 | `maps/alex.jpg` | 4096 x 2048 | height, roughness and shine |
-| `maps/4k/` | 8192 x 4096 | the same two at full size: 4096 x 4096 for the head and as much for the body |
+| `maps/alex_face.jpg` | 4096 x 3328 | the front of the face, from the hairline to the chin: one dot is 0.05 mm |
+| `maps/4k/alex_face.jpg` | 8192 x 6656 | the same as four tiles of 4096 x 3328 in one picture: 0.03 mm |
 | `maps/before/alex.jpg` | 4096 x 2048 | the maps before these, made by `tools/skin_maps.py` |
 
 **None of it was measured on a person.** Nano Banana 3, an image generator by Google, painted colour, fine height, roughness and shine from Alex's earlier skin picture. The rest is worked out:
 
 - Of the height only what is finer than about 3 mm is kept, as the shape itself is in the mesh. The pores in the roughness come from the height, and so do roughness and shine of the limbs.
 - The tool also writes every map as a picture of its own, 4096 x 4096, for programs like Blender: colour (with and without brows), height, normal, cavity, roughness, shine, melanin, blood, occlusion, thickness, curvature and scatter. Normal and cavity come from the height; melanin and blood from the colour; occlusion, thickness and curvature are computed from the mesh. They are too large for this repo.
-- One dot on the head is about 0.09 mm wide, on the body about 0.3 mm.
+- The front of the face was painted once more in four overlapping pieces of 4544 x 3634, from the picture with its grain blurred away, so that the pores are fresh ones and not the old ones sharpened. `tools/alex_face.py` joins them. Large colour still comes from the picture of the head, so neither seams nor another tone show. The height of the finer part is worked out from its colour: what is darker than the skin around it lies deeper. It writes eight pictures for other programs, four of colour and four of height.
+- One dot is about 0.19 mm wide on the head and 0.6 mm on the body in the pictures for the page, half that in the single maps.
 - The painted crease beside the nose lies 2.5 mm outside the fold of the mesh, in all maps alike.
 
-The renderer reads colour, height, roughness and shine, and works out normals from the height by itself. The two pictures for the page have 1.5 MB together. At full size they have 5 MB and need some 400 MB on the graphics card, so the demo offers that only where a mouse is the pointer. Without maps the shader is the one it was before.
+The renderer reads colour, height, roughness and shine, and works out normals from the height by itself. The three pictures for the page have 3.4 MB together and take some 170 MB on the graphics card. The front of the face at full size has 7 MB and takes some 290 MB by itself, so the demo offers that only where a mouse is the pointer. Without maps the shader is the one it was before.
 
 #### A suit under clothes
 
@@ -197,6 +201,12 @@ Where the moles, spots and marks are, how large and how dark, are choices of tas
 - **Lashes.** Those of the files are all as thick and as long as each other. `lashes.js` makes them thinner and of uneven length, lets them lean on one another in small locks, puts a shorter one between each two, and leaves the inner corner free. `createCharacter(device, { lashes: 'even', ... }, mesh)` leaves them as they are in the file.
 
 What to change was found by letting Nano Banana and GPT Image turn a picture of this renderer into a photo, and looking at the difference. Nothing of those pictures is in this repo.
+
+#### Light on a face
+
+In the demo Alex and Sam now stand under one lamp from above and beside them, with little light from the room, so that brow, nose, lips and chin throw shade. `light` and the sliders under "Light" still set it; the other views keep the light they had.
+
+A lamp is no point, so on skin the edge of a shadow gets wider the further away the thing is that throws it, 2.4 to 12 mm (`shadowWidth` in `room.wgsl.js`). Loose hair makes a soft veil on the neck instead of blotches, and what touches the skin still throws a crisp shadow. For a picture filled with skin this took 7 % more time with a software renderer; on a graphics card it is not measured. Clothes, eyes and hair have the edge they had.
 
 #### The crease beside the nose
 
