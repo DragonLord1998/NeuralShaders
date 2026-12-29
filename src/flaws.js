@@ -185,7 +185,7 @@ const SHADES = [
       [20, -8.2],
     ],
     4.2,
-    0.75,
+    0.35,
     [0.74, 0.58, 0.56],
   ],
   [
@@ -196,7 +196,7 @@ const SHADES = [
       [40, -1.5],
     ],
     2.6,
-    0.55,
+    0.25,
     [0.74, 0.58, 0.55],
   ],
   [
@@ -385,7 +385,7 @@ export function flawsOf({ points: x, normals, faces }, parts, face, lips, { seed
       return points.map(([px, py]) => [side * (px + x0 + 0.3 * by * either()), py + y0 + 0.3 * by * either()]);
     };
     const tired = side > 0 ? 0.88 : 1.05; // no two sides are the same
-    put('shade', side * 15.5, -6.5, 8.5, { soft: 1, colour: [0.48, 0.37, 0.35], much: 1 * tired, uneven: 0.3, grain: 3 * m }); // the hollow between eye and nose
+    put('shade', side * 15.5, -6.5, 8.5, { soft: 1, colour: [0.48, 0.37, 0.35], much: 0.4 * tired, uneven: 0.3, grain: 3 * m }); // the hollow between eye and nose
     for (const [points, r, much, colour, rough = 1] of SHADES) {
       const given = { colour, rough, uneven: 0.3, grain: 2.5 * m };
       if (r < 3) stroke('shade', off(points, 0.5), r, much * tired, 0, given);

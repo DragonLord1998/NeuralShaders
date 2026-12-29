@@ -15,6 +15,7 @@ const LINES = [
 ];
 const UPPER = 3.3, // mm forward, most where the lips meet
   LOWER = 2.0,
+  CORNER = [21.5, 58.4], // mm outwards, mm down from the eyes: the corner of the mouth
   END = 20; // mm from the middle, there it is over
 
 const mix = (a, b, t) => a + (b - a) * t;
@@ -115,7 +116,7 @@ function evenNormals({ points, normals, faces }, list, moved) {
   for (const [i, [forward]] of moved) if (forward > 0) normals.set(now.get(to[i]), 3 * i);
 }
 
-/* The picture with a lighter upper lip and without most of the dark line where the lips meet; lines and pores of the lip stay. Gives a canvas.
+/* The picture with a lighter upper lip and lighter corners of the mouth, and without most of the dark line where the lips meet; lines and pores of the lip stay. Gives a canvas.
    mesh as fullerLips leaves it */
 export function lighterLips(image, mesh, parts, face, much = 0.9) {
   const mm = face.apart / 56.4,
@@ -134,5 +135,17 @@ export function lighterLips(image, mesh, parts, face, much = 0.9) {
       const [out, t] = red(px, py);
       return +(out < 10 && t > 0.45 && t < 0.8);
     });
-  return spots.length && lower.spots.length ? lifted(image, spots, box, { much, like: lower, step: image.width / 1000 }) : image;
+  if (!spots.length || !lower.spots.length) return image;
+  const lips = lifted(image, spots, box, { much, like: lower, step: image.width / 1000 }),
+    // The corners are painted nearly black. They become as light as the cheek beside them, not wholly, as there is a fold.
+    far = (px, py) => {
+      const [out, down] = place(px, py);
+      return [Math.hypot(out - CORNER[0], down - CORNER[1]), out];
+    },
+    corner = spotsOf(list, mesh, image.width, image.height, (px, py) => 1 - ramp(2.2, 5.5, far(px, py)[0])),
+    cheek = spotsOf(list, mesh, image.width, image.height, (px, py) => {
+      const [away, out] = far(px, py);
+      return +(out > CORNER[0] && away > 5 && away < 8);
+    });
+  return cheek.spots.length ? lifted(lips, corner.spots, corner.box, { much: 0.5, like: cheek, step: image.width / 1000 }) : lips;
 }

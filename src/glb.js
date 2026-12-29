@@ -31,7 +31,8 @@ async function bytesOf(url) {
 // maps: the address of a picture with height, roughness and shine of its skin, see skin_maps.js
 // pictures: { material: address }, pictures of colour in place of those in the file
 // fine: { url, at: [left, top, wide, high] }, a picture with smaller dots for that part of the uv, see skin_maps.js
-export async function loadCharacter(url, { shape, maps, pictures, fine } = {}) {
+// hair: '#rrggbb', the colour of its hair in place of that in the file
+export async function loadCharacter(url, { shape, maps, pictures, fine, hair } = {}) {
   const [file, made, drawn, near, ...others] = await Promise.all([
     bytesOf(url),
     shape &&
@@ -56,7 +57,7 @@ export async function loadCharacter(url, { shape, maps, pictures, fine } = {}) {
       ),
     ),
   ]);
-  return readCharacter(file, { shape: made, maps: drawn, fine: near && { bytes: near, at: fine.at }, pictures: Object.fromEntries(others.filter(Boolean)) });
+  return readCharacter(file, { shape: made, maps: drawn, fine: near && { bytes: near, at: fine.at }, pictures: Object.fromEntries(others.filter(Boolean)), hair });
 }
 
 /* mesh = {
@@ -70,8 +71,8 @@ export async function loadCharacter(url, { shape, maps, pictures, fine } = {}) {
      hair (if there is any): { count, points, at, guides, guidePoints, ledBy, share, colour, stiffness, bone }, see createHair
      joints: names, places: where each bone begins (J x 3), up: the bone that each one hangs on, or -1
      extras } */
-// file: the whole .glb as an ArrayBuffer; shape: the bytes of its shape file, maps: those of the picture with its maps, fine: { bytes, at }, pictures: { material: bytes } in place of its own, if there are any
-export function readCharacter(file, { shape, maps, fine, pictures: instead = {} } = {}) {
+// file: the whole .glb as an ArrayBuffer; shape: the bytes of its shape file, maps: those of the picture with its maps, fine: { bytes, at }, pictures: { material: bytes } in place of its own, hair: '#rrggbb' in place of its own, if there are any
+export function readCharacter(file, { shape, maps, fine, pictures: instead = {}, hair } = {}) {
   const head = new DataView(file);
   if (head.byteLength < 20 || head.getUint32(0, true) !== 0x46546c67) throw Error('not a .glb file');
   const long = head.getUint32(12, true),
@@ -179,7 +180,7 @@ export function readCharacter(file, { shape, maps, fine, pictures: instead = {} 
     ...(made ? { shape: made } : {}),
     ...(maps ? { maps: { bytes: maps, type: '' } } : {}),
     ...(fine ? { fine: { type: '', ...fine } } : {}),
-    ...hairIn(json, read, names),
+    ...hairIn(json, read, names, hair),
     joints: names,
     places: beginnings(json.skins?.[skin], read, joints.length),
     up,
@@ -205,7 +206,7 @@ function beginnings(skin, read, many) {
   return out;
 }
 
-function hairIn(json, read, names) {
+function hairIn(json, read, names, colour) {
   const own = json.extras?.neural_character,
     h = own?.hair;
   if (!h) return {};
@@ -215,5 +216,5 @@ function hairIn(json, read, names) {
       ? {}
       : { guides: read(h.guides), guidePoints: h.guide_points, ledBy: Uint16Array.from(read(h.led_by)), share: read(h.share) };
   const bone = names.indexOf(own.roles?.[h.role || 'head'] ?? h.role);
-  return { hair: { count: h.count, points: h.points, at, ...more, colour: h.colour, stiffness: h.stiffness ?? 0.3, bone: Math.max(0, bone) } };
+  return { hair: { count: h.count, points: h.points, at, ...more, colour: colour || h.colour, stiffness: h.stiffness ?? 0.3, bone: Math.max(0, bone) } };
 }

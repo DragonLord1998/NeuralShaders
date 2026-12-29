@@ -4,7 +4,8 @@
   "modules": {
     "all": "src/index.js",
     "screen": "src/screen.js",
-    "show": "show/show.js"
+    "show": "show/show.js",
+    "people": "src/people.js"
   },
   "files": {
     "shapes": ["shapes/alex.shape", "shapes/sam.shape"],
