@@ -132,7 +132,7 @@ From afar bumps become too fine to be seen. What they would scatter is added to 
 
 A colour picture of your own goes in with `pictures: { material: url }`, in place of the one in the file (`readCharacter` takes `pictures: { material: bytes }`).
 
-![Alex's skin before and with the new maps](docs/skin.jpg)
+![Alex's skin before, and with the new maps and the crease beside the nose moved into its fold](docs/skin.jpg)
 
 Alex has these, all made by `python tools/alex_maps.py`:
 
