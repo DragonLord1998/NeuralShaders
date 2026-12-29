@@ -12,8 +12,9 @@ struct EyeSurface {
   open: f32,                     // how much of the room it sees; small under the lids
   ball: f32,                     // radius in metres, 0.012 in life; whatever it is, the iris keeps its size
   lids: vec4f,                   // metres to the upper lid and to the lower one; how near the inner corner and the outer one are, 0 to 1. All 0 but the first two 1: no lids
+  shade: f32,                    // how much light lids and lashes keep from the ball: 0 none, 1 as in life
 }
-struct EyeReady { s: EyeSurface, n: vec3f, white: vec3f, iris: vec3f, clear: f32, flat: vec2f, deep: f32, shine: f32, wide: f32, under: f32, flesh: f32 }   // wide: of the iris, as a share of the ball; under: light the lids leave; flesh: how much of the little red flesh in the inner corner lies here
+struct EyeReady { s: EyeSurface, n: vec3f, white: vec3f, iris: vec3f, clear: f32, flat: vec2f, deep: f32, shine: f32, wide: f32, under: vec3f, flesh: f32 }   // wide: of the iris, as a share of the ball; under: light the lids leave; flesh: how much of the little red flesh in the inner corner lies here
 
 // In metres: the iris is 5.9 mm wide from its middle, the bulge 7.8 mm round, and the iris lies 2.4 mm behind its front.
 const IRIS = 0.0059; const BULGE = 0.0078; const BEHIND = 0.0024;
@@ -78,9 +79,11 @@ fn eyeReady(s: EyeSurface) -> EyeReady {
     let rim = smoothstep(0.66, 0.38, across) * -sign(q.x);   // it stands up from the ball where it begins
     r.n = normalize(r.n - s.turn * vec3f(up * 1.1 + vec2f(0.35 * rim, 0), 0) * r.flesh);
   }
-  // Lids and lashes stand over the ball: it is dark right under the upper one, and in the corners.
-  r.under = mix(0.24, 1.0, smoothstep(-0.0006, 0.0040, s.lids.x)) * mix(0.7, 1.0, smoothstep(0.0, 0.0016, s.lids.y)) * (1 - 0.35 * corner * (1 - r.flesh));
-  r.under = mix(r.under, max(r.under, 0.95), r.flesh);
+  // Lids stand over the ball like walls, the upper one higher and with lashes: a place d beside a wall of height h sees the share d / sqrt(d2 + h2) of what
+  // lay behind it, and what the wall gives back is red.
+  let d = max(s.lids.xy, vec2f(0)) + vec2f(0.00025, 0.0003); let wall = d / sqrt(d * d + vec2f(0.0024 * 0.0024, 0.0010 * 0.0010));
+  let sees = wall.x * mix(0.35, 1.0, wall.y) * (1 - 0.50 * corner * corner * (1 - 0.6 * r.flesh));
+  r.under = mix(vec3f(1), pow(vec3f(clamp(sees, 0.02, 1)), vec3f(0.88, 1.06, 1.12)), s.shade);
   r.shine = smoothstep(0.04, 0.30, s.open) * mix(0.5, 1.0, s.tears);
   return r;
 }

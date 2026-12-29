@@ -142,7 +142,7 @@ fn skinThere(i: Out, spot: Spot, colour: vec3f, painted: f32, marks: vec4f, shap
   let c = cos(i.shape.w); let d = sin(i.shape.w); let aside = mat3x3f(c, 0, -d, 0, 1, 0, d, 0, c);
   let turn = mat3x3f(normalize(i.x), normalize(i.y), normalize(i.z)) * aside; let place = normalize(i.home) * aside; let n = turn * place;
   let s = EyeSurface(normalize(scene.eye.xyz - i.at), n, place, turn, look.iris.rgb, look.iris.w, clamp(look.eyes.x + 0.3 * max(i.values.x, 0), 0, 1), max(look.eyes.y, i.values.z), i.shape.z * i.uv.z, i.shape.x,
-    vec4f(max(i.marks.x - look.flaws.y * 0.011, 0), i.marks.yzw));
+    vec4f(max(i.marks.x - look.flaws.y * 0.011, 0), i.marks.yzw), look.flaws.z);
   let r = eyeReady(s); let shown = shadowAt(i.at + n * 0.002, i.clip.xy, 0.0024);
   return vec4f(finish(eyeAround(r) + eyeLit(r, sunLight(shown)) + eyeLit(r, fillLight(s.open))), 1);
 }
@@ -322,6 +322,7 @@ const LOOK = {
   underwear: null,
   maps: 1,
   flaws: 0.7,
+  lidShade: 1,
 };
 
 /* mesh: { points (n x 3), normals, faces, bones (n x 4), weights (n x 4), parts: [[name, from, to]] } as loadCharacter gives it. All but points and faces may be missing.
@@ -879,6 +880,7 @@ export async function createCharacter(device, options, given) {
     prepareBare: takeBare,
     // tone 0 very light to 1 very dark, oil, pores, iris (colour), pupil, veins, tears; learned: spread light by the network;
     // maps: 0 to 1, how much of the maps of its skin shows, if it has any; flaws: 0 to 1, how strong moles, freckles, spots and the like are;
+    // lidShade: 0 none to 1.5, how dark the eyeball is under the lids and in the corners, 1 as in life;
     // bare: 0 to 1, how far the suit gives way to skin where the file allows it (see bare.js), for somebody who wears clothes over it; the rest of it always stays.
     // underwear: { colour, grow } for that rest: another colour than the suit has, and by how many centimetres more of it stays; null: as in the file.
     // hair: its colour; fabric: { name of the part: { colour, rough, fuzz, thread } }. tone and hair may be null: as the character came
@@ -907,7 +909,7 @@ export async function createCharacter(device, options, given) {
           rest.chosen,
           look.flaws,
           closed,
-          0,
+          look.lidShade,
           0,
         ]),
       );
