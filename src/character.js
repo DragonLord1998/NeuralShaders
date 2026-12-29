@@ -20,6 +20,7 @@ import { Blink, lidsOf } from './lids.js';
 import { placesOf, pointsOf, rayComesNear } from './touch.js';
 import { browsOf, withoutBrows } from './brows.js';
 import { groom } from './groom.js';
+import { creaseToFold, withoutShade } from './nose.js';
 import { createHair } from './hair.js';
 import { stopsOf } from './hair_moves.js';
 import { thicknessOf } from './hair_shape.js';
@@ -319,6 +320,7 @@ const LOOK = {
      skin; middle grey in light (188 of 255 in an image) changes nothing.
    options.groom: how the hair of the file is made fuller, see groom.js: { times, lock, wave, stray, uneven, baby }; false: as it is in the file. Without it there
      are three strands for each one of the file, two where a finger is the pointer, as phones are slower.
+   options.nose = false: leaves the crease beside the nose where, and as dark as, the picture of the skin has it, see nose.js.
    options.brows = false: leaves out the eyebrows that a face with two eyes is given, see brows.js, and leaves those that are painted on it.
    maps: { bytes, type } or an image: height, roughness and shine of its skin in one picture, laid on by uv, see skin_maps.js
    options.lids = false: leaves out the eyelids that a face without moving ones is given, see lids.js; then eyes() does nothing.
@@ -470,8 +472,12 @@ export async function createCharacter(device, options, given) {
     if (p.kind === 'eyes') continue;
     p.picture = white;
     if (mesh.pictures?.[p.name] && mesh.uv?.length) {
-      const clean = brows && p.kind === 'skin' && ((image) => withoutBrows(image, { points: home, uv, faces }, [p], face));
-      textures.push((p.picture = await pictureTexture(device, mesh.pictures[p.name], 1, clean || undefined)));
+      const own = { points: home, uv, faces },
+        clean = (image) => {
+          if (options.nose !== false && creaseToFold(own, [p], face, pixelsOf(image, 1024))) image = withoutShade(image, own, [p], face);
+          return brows ? withoutBrows(image, own, [p], face) : image;
+        };
+      textures.push((p.picture = await pictureTexture(device, mesh.pictures[p.name], 1, face && p.kind === 'skin' ? clean : undefined)));
     }
   }
   // Its maps are extra: if they cannot be read, the skin is drawn without them.

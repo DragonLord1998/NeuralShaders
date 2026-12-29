@@ -17,6 +17,7 @@ Everything in this list is tested in Chrome on an Intel laptop. We have not trie
 - [x] Eyelids that blink, close and go along with the eyes, also for faces that have none that move
 - [x] Hair as it grows: three fine strands for each one in the file, 42,700 for Alex, which gather in locks, wave a little, end unevenly and stand off here and there; no two hold quite the same pigment
 - [x] Eyebrows as hairs, some 560 on each side, rooted in the skin, and one side is not the mirror of the other; painted ones are taken off the skin
+- [x] The crease beside the nose lies in the fold of the face, not as a red ring on the cheek
 - [x] Hair that moves on the graphics card: it swings, lies on head, neck and shoulders, blows in the wind, hangs in strands when wet, and comes to rest
 - [x] Maps of height, roughness and shine, so that Alex has pores, creases and oily places of its own
 - [x] The colour picture of a character, which still flushes, pales and changes its tone as skin does
@@ -160,6 +161,10 @@ A face with two eyes gets eyebrows of single hairs, see `brows.js`. At the nose 
 
 They all have one shape, fitted to the brows that were painted on Alex and stretched to how far the eyes are apart; Sam gets the same.
 
+#### The crease beside the nose
+
+On Alex's picture the shade beside the nose was painted some 2.5 mm further out than the fold that the face has, so it was seen as a red ring on the cheek. `nose.js` looks for such a dark line when the picture is loaded. If it is there, the places on the pictures move, so that colour, height, roughness and shine come to lie in the fold together, and half of the painted shade goes, because the light of the scene shades the fold itself. The files stay as they are, and a face without such a line, as Sam's, is left alone. The numbers in it are Alex's. `createCharacter(device, { nose: false, ... }, mesh)` leaves it all as painted.
+
 #### Touch
 
 - `character.pick(eye, way)` tells where a ray meets the character: `{ at, far, bone }`, or `null`. `way` has length 1, `bone` is a number as `pose` counts them.
@@ -233,6 +238,7 @@ Hair was combed as it is in the file, and that is how it comes to rest. Four sec
 | `prints.js` | patterns for fabric, as small pictures made from numbers |
 | `groom.js` | `groom(hair)` makes the hair of a file fuller; no graphics card needed |
 | `brows.js` | eyebrows as hairs, and a picture of skin without painted ones |
+| `nose.js` | the painted crease beside the nose brought to the fold of the face, and made weaker |
 | `bare.js` | the colour of the skin where a suit gives way: `skinUnder` |
 | `eye.wgsl.js`, `hair.wgsl.js`, `fabric.wgsl.js` | the same pattern: surface, ready, lit, around; `dropsShine` in the last one is for the drops that stand on soaked cloth |
 | `hair_moves.wgsl.js` | six compute passes that move hair; `hair_moves.js` runs them |
@@ -316,6 +322,7 @@ This opens a real Chrome without a window; to use one that is installed already:
 - a character file is read with its picture, marks and hair, and with its shape file, but not with that of another; the shape files in this repo belong to the characters as they are now
 - the shade of hair and of a loose net makes skin darker, not redder, and lies evenly on the neck of Alex
 - the fuller hair of Alex grows only where hair grows in the file; the eyebrows lie on the skin, go with it and are not each other's mirror, and painted ones are gone from the picture while the rest of it stays (`tests/brows.mjs`)
+- a painted crease beside the nose is found and comes to lie in the fold, the skin is nowhere folded over, and an even skin stays as it is (`tests/nose.mjs`)
 - a ray that passes beside the ball or beside Alex finds the skin next to it, and the next place if that one is hidden
 - on made-up graphics cards of different speed the picture gets fewer points until it is in time, more when there is time again, and does not go to and fro
 - the picture of a character keeps its colours and still flushes; lashes take the same light from near and from afar
@@ -353,6 +360,7 @@ Dry hair near by is lit at the points of its strands only, and the picture reads
 - Dents move the skin, but do not change how light falls on it.
 - Lashes throw no shadow. Lids move, but cheeks and brows do not go along.
 - Eyebrows throw no shadow either, and there is one shape of them. The painted hairs at the hairline of Alex are still a picture.
+- The fold beside Alex's nose is shallow in the mesh itself, so some of its shade is still painted.
 - How much hair shades the skin under it is worked out for hair as it was combed; when it swings aside, its real shadow goes along, but not this softer one.
 - Alex's maps are mirrored: colour, height and roughness are the same on both sides of the face. Only the shine differs.
 - What the maps of the skin cost was not timed on a real graphics card yet.
