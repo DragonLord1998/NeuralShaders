@@ -5,19 +5,19 @@ import { frontOf } from './brows.js';
 import { dice } from './groom.js';
 
 const STEEP = 1.2e-4; // metres of height from one dot of the picture to the next that the slopes can hold
-export const FLAW_KINDS = ['mole', 'freckle', 'vessel', 'spot', 'mark', 'scar', 'pore', 'patch', 'dry'];
+export const FLAW_KINDS = ['mole', 'freckle', 'vessel', 'spot', 'mark', 'scar', 'pore', 'patch', 'dry', 'wrinkle', 'shade', 'vein'];
 
 /* Where they are. For eyes 56.4 mm apart: mm to the side from the middle of the face, + is the left of the person; mm down from the eyes.
    colour: what the light that comes back is multiplied with in its middle, high: mm, rough: times as rough */
 const MOLES = [
   // across, down, half as wide as, high, colour
-  [21.5, 41, 1.28, 0.22, [0.27, 0.15, 0.10]],
+  [21.5, 41, 1.28, 0.22, [0.27, 0.15, 0.1]],
   [-33, 27.5, 0.81, 0, [0.32, 0.19, 0.13]],
-  [-13.5, 79, 1.01, 0.1, [0.30, 0.18, 0.12]],
+  [-13.5, 79, 1.01, 0.1, [0.3, 0.18, 0.12]],
   [41, 63, 0.68, 0, [0.38, 0.23, 0.17]],
   [12, -31, 0.74, 0, [0.39, 0.25, 0.18]],
-  [-45, 5, 0.88, 0.05, [0.34, 0.20, 0.14]],
-  [22, 92, 1.2, 0.25, [0.30, 0.17, 0.11]],
+  [-45, 5, 0.88, 0.05, [0.34, 0.2, 0.14]],
+  [22, 92, 1.2, 0.25, [0.3, 0.17, 0.11]],
   [-30, 76, 0.8, 0, [0.34, 0.21, 0.15]],
 ];
 const SPOTS = [
@@ -38,20 +38,206 @@ const MARKS = [
 const PATCHES = [
   // across, down, half as wide as, how strong, colour
   [27, 32, 14, 0.75, [1.02, 0.76, 0.76]],
-  [38, 45, 9, 0.5, [1.0, 0.80, 0.78]],
-  [-31, 36, 12, 0.5, [1.02, 0.80, 0.80]],
+  [38, 45, 9, 0.5, [1.0, 0.8, 0.78]],
+  [-31, 36, 12, 0.5, [1.02, 0.8, 0.8]],
   [-20, 47, 7, 0.45, [1.0, 0.78, 0.76]],
   [1.5, 35, 7, 0.6, [1.02, 0.74, 0.73]],
-  [-5, 84, 9, 0.45, [1.0, 0.81, 0.80]],
+  [-5, 84, 9, 0.45, [1.0, 0.81, 0.8]],
   [15, -26, 13, 0.35, [1.03, 0.97, 0.83]],
   [-20, 62, 10, 0.35, [1.04, 0.97, 0.83]],
-  [22, 13, 9, 0.5, [0.9, 0.76, 0.88]], // thin skin under the eyes
-  [-23, 14, 10, 0.65, [0.89, 0.73, 0.86]],
 ];
 const DRY = [
   [-15, 53, 5, 1.22],
   [33, 57, 8, 1.15],
   [8, -10, 6, 1.18],
+];
+
+// Around the eyes, for the left one; the right one gets the same places, each a little off.
+const WRINKLES = [
+  // points (outwards from the middle of the face, down from the eyes), half as wide as, how deep
+  [
+    [
+      [17.5, 6.2],
+      [22, 8.4],
+      [27, 9.3],
+      [32.5, 8.7],
+      [37.5, 5.8],
+    ],
+    0.42,
+    0.1,
+  ],
+  [
+    [
+      [15, 7.6],
+      [19.5, 11.2],
+      [25, 13.2],
+      [31, 12.9],
+      [36.5, 9.9],
+    ],
+    0.5,
+    0.12,
+  ],
+  [
+    [
+      [13.6, 9.6],
+      [17.5, 14.4],
+      [22.5, 17.3],
+      [27.5, 18.2],
+    ],
+    0.6,
+    0.1,
+  ],
+  [
+    [
+      [20, 10],
+      [24, 11.4],
+      [28.5, 11.4],
+    ],
+    0.3,
+    0.06,
+  ],
+  [
+    [
+      [27, 15.2],
+      [32, 14.9],
+      [37, 12.4],
+    ],
+    0.36,
+    0.06,
+  ],
+  [
+    [
+      [31, 10.9],
+      [35, 9.5],
+      [38.8, 6.8],
+    ],
+    0.3,
+    0.06,
+  ],
+  [
+    [
+      [41, 0.8],
+      [44.5, -0.4],
+      [48, -2.4],
+    ],
+    0.34,
+    0.06,
+  ],
+  [
+    [
+      [41, 3.6],
+      [44.5, 4.3],
+      [48.5, 4.8],
+    ],
+    0.36,
+    0.07,
+  ],
+  [
+    [
+      [40.2, 6.4],
+      [43.5, 8.2],
+      [46.5, 10.6],
+    ],
+    0.32,
+    0.06,
+  ],
+];
+const SHADES = [
+  // points, half as wide as, how strong, colour: the hollow beside the nose, thin skin under the lid, its red rim, the fold above, the outer corner
+  [
+    [
+      [12.5, 5],
+      [16, 11.5],
+      [22, 16.8],
+    ],
+    5.2,
+    0.8,
+    [0.74, 0.62, 0.7],
+  ],
+  [
+    [
+      [17, 8],
+      [24, 11],
+      [33, 10],
+      [38, 6.5],
+    ],
+    4.6,
+    0.6,
+    [0.79, 0.67, 0.76],
+  ],
+  [
+    [
+      [16.5, 4],
+      [21, 6],
+      [28, 6.6],
+      [35, 5.2],
+      [38, 3],
+    ],
+    1.5,
+    0.7,
+    [0.98, 0.62, 0.6],
+  ],
+  [
+    [
+      [14, -1],
+      [15.2, -5.5],
+      [20, -8.2],
+    ],
+    4.4,
+    0.75,
+    [0.76, 0.6, 0.58],
+  ],
+  [
+    [
+      [20, -7.4],
+      [28, -8.6],
+      [36, -6.2],
+      [40, -1.5],
+    ],
+    2.6,
+    0.55,
+    [0.74, 0.58, 0.55],
+  ],
+  [
+    [
+      [38.5, 1],
+      [42, 3],
+    ],
+    3.2,
+    0.6,
+    [0.78, 0.6, 0.6],
+  ],
+  // the little flesh in the inner corner is lighter than it was painted
+  [
+    [
+      [14.6, 3.4],
+      [17, 3.4],
+    ],
+    2,
+    1,
+    [2, 1.25, 1.2],
+  ],
+];
+const VEINS = [
+  [
+    [
+      [16, 14],
+      [20, 15.4],
+      [23, 18.6],
+      [28, 20],
+    ],
+    0.7,
+    0.3,
+  ],
+  [
+    [
+      [30, 17.6],
+      [34, 15.6],
+      [39, 15.4],
+    ],
+    0.6,
+    0.25,
+  ],
 ];
 
 const mix = (a, b, t) => a + (b - a) * t;
@@ -66,13 +252,13 @@ export function flawsOf({ points: x, normals, faces }, parts, face, lips, { seed
     chance = dice(seed),
     either = () => 2 * chance() - 1,
     bell = () => (either() + either() + either()) / 1.7;
-  const on = (across, down) => {
+  const on = (across, down, close = false) => {
     const hit = front.find(face.at[0] + across * mm, face.at[1] - down * mm);
     if (!hit) return null;
     const sum = (v, n = 3, size = 3) => Array.from({ length: size }, (_, a) => hit.of.reduce((s, i, k) => s + hit.shares[k] * v[n * i + a], 0));
     const normal = sum(normals);
     if (normal[2] < 0.12 || (lips && sum(lips, 4, 1)[0] > 0.08)) return null;
-    if (Math.hypot((Math.abs(across) - 28.2) / 18, down / 10.5) < 1) return null; // the eyes
+    if (!close && Math.hypot((Math.abs(across) - 28.2) / 18, down / 10.5) < 1) return null; // the eyes
     return { at: sum(x), normal };
   };
   const put = (kind, across, down, wide, given) => {
@@ -97,6 +283,72 @@ export function flawsOf({ points: x, normals, faces }, parts, face, lips, { seed
     return flaw;
   };
 
+  // A line through some places, in short pieces; it begins and ends finely.
+  const stroke = (kind, points, wide, much, high, given) => {
+    const pieces = kind === 'shade' ? 5 : points.length < 4 && wide < 0.29 ? 3 : 9,
+      at = (t) => {
+        const u = Math.min(0.9999, t) * (points.length - 1),
+          k = Math.floor(u),
+          f = u - k,
+          [a, b, c, d] = [k - 1, k, k + 1, k + 2].map((i) => points[Math.min(points.length - 1, Math.max(0, i))]);
+        return [0, 1].map(
+          (n) => 0.5 * (2 * b[n] + (c[n] - a[n]) * f + (2 * a[n] - 5 * b[n] + 4 * c[n] - d[n]) * f * f + (3 * b[n] - a[n] - 3 * c[n] + d[n]) * f * f * f),
+        );
+      },
+      all = pieces * (points.length - 1);
+    let from = on(...at(0), true);
+    for (let k = 0; k < all; k++) {
+      const to = on(...at((k + 1) / all), true),
+        end = Math.min(1, (3.2 * Math.min(k + 0.5, all - k - 0.5)) / all);
+      if (from && to)
+        made.push({
+          kind,
+          a: from.at,
+          b: to.at,
+          normal: to.normal,
+          wide: wide * m,
+          soft: 1,
+          colour: [1, 1, 1],
+          much: much * end,
+          high: high * end * m,
+          rough: 1,
+          uneven: 0.2,
+          grain: 0.8 * m,
+          chain: k === 0 ? 1 : k === all - 1 ? 3 : 2,
+          ...given,
+        });
+      from = to;
+    }
+  };
+  for (const side of [1, -1]) {
+    const off = (points, by) => {
+      const [x0, y0] = [by * either(), by * either()];
+      return points.map(([px, py]) => [side * (px + x0 + 0.3 * by * either()), py + y0 + 0.3 * by * either()]);
+    };
+    const tired = side > 0 ? 0.88 : 1.05; // no two sides are the same
+    for (const [points, r, much, colour] of SHADES) stroke('shade', off(points, 0.5), r, much * tired, 0, { colour, uneven: 0.3, grain: 2.5 * m });
+    for (const [points, r, much] of VEINS) stroke('vein', off(points, 2), r, much, 0, { colour: [0.7, 0.8, 0.95] });
+    for (const [points, r, deep] of WRINKLES)
+      stroke('wrinkle', off(points, 0.7), r, 0.75 * tired, -2.1 * deep * tired * (0.8 + 0.4 * chance()), { colour: [0.84, 0.66, 0.64] });
+    // and the fine creases of thin skin, across one another
+    for (let n = 0; n < 60; n++) {
+      const [px, py] = [side * (26 + 11 * either()), 11.5 + 5.5 * either()],
+        way = -side * 0.045 * (Math.abs(px) - 26) + (chance() < 0.6 ? 0.25 : 0.9) * either(),
+        long = 1.2 + 2.2 * chance();
+      stroke(
+        'wrinkle',
+        [
+          [px - long * Math.cos(way), py - long * Math.sin(way)],
+          [px, py + 0.2 * either()],
+          [px + long * Math.cos(way), py + long * Math.sin(way)],
+        ],
+        0.2 + 0.08 * chance(),
+        0.28,
+        -0.045 - 0.04 * chance(),
+        { colour: [0.84, 0.68, 0.66] },
+      );
+    }
+  }
   for (const [px, py, r, much, colour] of PATCHES) put('patch', px, py, r, { soft: 1, colour, much, uneven: 0.75, grain: 3.2 * m });
   for (const [px, py, r, rough] of DRY) put('dry', px, py, r, { soft: 1, rough, colour: [1.03, 1.02, 1.02], uneven: 0.9, grain: 1.1 * m });
 
@@ -260,9 +512,12 @@ fn lumps(p: vec3f) -> f32 {
 struct Painted { @location(0) colour: vec4f, @location(1) high: vec4f }
 @fragment fn flaw(i: Out) -> Painted {
   let f = flaws[i.k]; let way = f.b.xyz - f.a.xyz; let t = clamp(dot(i.at - f.a.xyz, way) / max(dot(way, way), 1e-12), 0, 1);
-  let p = i.at / f.more.w + f32(i.k) * 7.3; let rough = 0.65 * lumps(p) + 0.35 * lumps(p * 2.3);
+  // Pieces of one line meet without lying over each other: each has only what is beside it, the first and the last also what lies beyond.
+  let chain = floor(f.b.w / 10); let soft = f.b.w - 10 * chain; let u = dot(i.at - f.a.xyz, way) / max(dot(way, way), 1e-12);
+  if (chain > 0 && ((u < 0 && chain != 1) || (u >= 1 && chain != 3))) { discard; }
+  let p = i.at / f.more.w + select(f32(i.k) * 7.3, 0.0, chain > 0); let rough = 0.65 * lumps(p) + 0.35 * lumps(p * 2.3);
   let d = distance(i.at, f.a.xyz + t * way) / f.a.w * (1 + 0.4 * f.more.z * rough);
-  var m = 1 - smoothstep(1 - f.b.w, 1.0, d);
+  var m = 1 - smoothstep(1 - soft, 1.0, d);
   let inside = m * f.colour.w * clamp(1 + f.more.z * rough, 0, 1.5);
   let up = max(1 - d * d, 0.0);
   return Painted(vec4f(mix(vec3f(1), f.colour.rgb, min(inside, 1.0)), mix(1.0, f.more.y, m)), vec4f(f.more.x * up * up * (1 + 0.5 * f.more.z * rough), 0, 0, 0));
@@ -329,7 +584,10 @@ export async function flawTextures(device, flaws, laid, size = 2048) {
     colour = make(size, 'rgba8unorm'),
     slopes = make(size >> 1, 'rgba8unorm'),
     buffers = [
-      memory(new Float32Array(flaws.flatMap((f) => [...f.a, f.wide, ...f.b, f.soft, ...f.colour, f.much, f.high, f.rough, f.uneven, f.grain])), STORAGE),
+      memory(
+        new Float32Array(flaws.flatMap((f) => [...f.a, f.wide, ...f.b, f.soft + 10 * (f.chain || 0), ...f.colour, f.much, f.high, f.rough, f.uneven, f.grain])),
+        STORAGE,
+      ),
       memory(new Float32Array(laid.box), UNIFORM),
     ],
     corners = memory(laid.corners, VERTEX),

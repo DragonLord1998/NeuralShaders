@@ -45,7 +45,7 @@ const SKIN = [
 ];
 const EYE = ['Eye', ['iris', 'Colour'], ['pupil', 'Pupil', 0, 1], ['veins', 'Tired', 0, 1], ['tears', 'Tears', 0, 1]];
 const MAPS = ['Maps of the skin', ['maps', 'Bumps, roughness and shine']];
-const FLAWS = ['Imperfections', ['flaws', 'Moles, freckles, spots', 0, 1]];
+const FLAWS = ['Imperfections', ['flaws', 'Moles, freckles, wrinkles', 0, 1]];
 const LIDS = ['Eyelids', ['closed', 'Closed', 0, 1]];
 const HAIR = ['Hair', ['dark', 'Brown pigment', 0, 8], ['red', 'Red pigment', 0, 4], ['rough', 'Dryness', 0.2, 0.6], ['wet', 'Wet', 0, 1]];
 const LOCKS = ['Hair', ['dye', 'Colour'], ['brow', 'Eyebrows'], ['stiff', 'Stiffness', 0, 1], ['rough', 'Dryness', 0.2, 0.6], ['wind', 'Wind', 0, 6]];

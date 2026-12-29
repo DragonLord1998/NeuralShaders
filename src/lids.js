@@ -2,6 +2,7 @@
 // round the middle of the eyeball until they meet, and the skin above follows; they also go along with an eye that looks up or down. Five bones for each eye do that: the upper lid, the upper lid half
 // way, so that skin which hangs between it and the head does not cut through the ball, the lower lid, and the backs of both, which lie on the ball and only
 // give way when an eye opens wider. They cost nothing while drawing.
+import { frontOf } from './brows.js';
 import { piecesOf } from './mesh.js';
 
 const STEP = Math.PI / 90, // of the map of what covers an eye: two degrees
@@ -284,5 +285,62 @@ export class Blink {
     const t = this.since,
       shut = t < SHUT ? smooth(t / SHUT) : t < SHUT + STAY ? 1 : smooth(1 - (t - SHUT - STAY) / OPEN);
     return far ? smooth(far) + (1 - smooth(far)) * shut : shut;
+  }
+}
+
+/* How the open lids lie over the eyeballs, written to marks (four numbers for each point of an eye): metres to the upper lid and to the lower one, below 0 under them, how near the inner
+   corner and the outer one are, 0 to 1. mesh: { points, faces }, skins and eyes: their parts, face: { at, apart } */
+export function underLids({ points: x, faces }, skins, eyes, face, marks) {
+  const front = frontOf({ points: x, faces }, skins, face, { wide: 1, low: -0.35, high: 0.35 }),
+    step = 0.00025,
+    far = 0.016;
+  const covered = (px, py, z) => {
+    const hit = front.find(px, py);
+    return hit && hit.of.reduce((s, i, k) => s + hit.shares[k] * x[3 * i + 2], 0) > z;
+  };
+  for (const p of eyes) {
+    const own = [...new Set(faces.subarray(p.from, p.from + p.count))];
+    for (const side of [1, -1]) {
+      const ball = own.filter((i) => (x[3 * i] - face.at[0]) * side > 0);
+      if (!ball.length) continue;
+      const lo = [0, 1].map((a) => ball.reduce((s, i) => Math.min(s, x[3 * i + a]), Infinity)),
+        hi = [0, 1, 2].map((a) => ball.reduce((s, i) => Math.max(s, x[3 * i + a]), -Infinity)),
+        mid = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2],
+        R = (hi[0] - lo[0]) / 2,
+        behind = hi[2] - R;
+      const z = (px, py) => behind + Math.sqrt(Math.max(0, R * R - (px - mid[0]) ** 2 - (py - mid[1]) ** 2)); // the front of the ball
+      // The gap between the lids at each place across, and where it ends.
+      const gap = new Map(),
+        gapAt = (px) => {
+          const key = Math.round((px - mid[0]) / step);
+          if (!gap.has(key)) {
+            const at = mid[0] + key * step;
+            let best = null,
+              from = null;
+            for (let py = mid[1] - R; py <= mid[1] + R; py += step) {
+              const free = !covered(at, py, z(at, py) - 0.0004);
+              if (free && from === null) from = py;
+              if ((!free || py + step > mid[1] + R) && from !== null) {
+                if (!best || py - from > best[1] - best[0]) best = [from, py];
+                from = null;
+              }
+            }
+            gap.set(key, best && best[1] - best[0] > 0.0006 ? best : null);
+          }
+          return gap.get(key);
+        };
+      let [inner, outer] = [0, 0];
+      while (inner < R && gapAt(mid[0] - side * (inner + step))) inner += step;
+      while (outer < R && gapAt(mid[0] + side * (outer + step))) outer += step;
+      for (const i of ball) {
+        const [px, py] = [x[3 * i], x[3 * i + 1]],
+          out = (px - mid[0]) * side,
+          g = gapAt(mid[0] + side * Math.min(outer, Math.max(-inner, out))) || [mid[1], mid[1]];
+        marks[4 * i] = Math.min(far, Math.max(-far, g[1] - py));
+        marks[4 * i + 1] = Math.min(far, Math.max(-far, py - g[0]));
+        marks[4 * i + 2] = Math.min(1, Math.max(0, 1 - (inner + out) / 0.0055));
+        marks[4 * i + 3] = Math.min(1, Math.max(0, 1 - (outer - out) / 0.0065));
+      }
+    }
   }
 }

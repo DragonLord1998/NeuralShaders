@@ -13,7 +13,8 @@ const kindOf = (name, only) =>
           : 'fabric';
 
 // kinds: { name: 'skin' | 'eyes' | 'fabric' | 'lashes' } where the name does not tell. Gives { name, from, count, kind, lashes }; from and count as places in mesh.faces.
-export function partsOf(mesh, kinds = {}) {
+// wild: lashes grow unevenly, see lashes.js.
+export function partsOf(mesh, kinds = {}, wild = false) {
   const { points, faces } = mesh,
     many = mesh.parts?.length || 0;
   const parts = (many ? mesh.parts : [['skin', 0, faces.length / 3]]).map(([name, from, to]) => ({
@@ -24,7 +25,7 @@ export function partsOf(mesh, kinds = {}) {
   }));
   for (const p of parts)
     if (p.kind === 'lashes') {
-      p.lashes = lashesOf({ points, faces }, p.from / 3, (p.from + p.count) / 3);
+      p.lashes = lashesOf({ points, faces }, p.from / 3, (p.from + p.count) / 3, wild);
       if (!p.lashes) p.kind = 'fabric'; // painted on a card, or whatever else
     }
   return parts;

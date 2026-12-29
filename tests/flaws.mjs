@@ -35,12 +35,12 @@ check(
 check(few(flaws, 'mole').length === 8 && few(flaws, 'scar').length === 3, 'every mole and all of the scar lie on skin');
 check(JSON.stringify(flawsOf(mesh, skin, face, mesh.marks)) === JSON.stringify(flaws), 'and the same ones every time');
 {
-  const spots = flaws.filter((f) => !['patch', 'vessel', 'pore'].includes(f.kind)),
+  const spots = flaws.filter((f) => !['patch', 'vessel', 'pore', 'wrinkle', 'shade', 'vein'].includes(f.kind)),
     twins = spots.filter((f) =>
       spots.some((g) => f.a[0] * g.a[0] < 0 && Math.hypot(f.a[0] + g.a[0] - 2 * face.at[0], f.a[1] - g.a[1]) < 0.0005 && f.kind === g.kind),
     ).length;
   check(twins < 0.1 * spots.length, `left and right are not each other's mirror: ${twins} of ${spots.length} have a twin`);
-  const eye = flaws.filter((f) => f.kind !== 'patch' && [l, r].some((e) => Math.hypot((f.a[0] - e[0]) / 0.015, (f.a[1] - e[1]) / 0.008) < 1)).length;
+  const eye = flaws.filter((f) => !['patch', 'shade'].includes(f.kind) && [l, r].some((e) => Math.hypot((f.a[0] - e[0]) / 0.01, (f.a[1] - e[1]) / 0.0045) < 1)).length;
   check(eye === 0, 'none on the eyes');
 }
 check(

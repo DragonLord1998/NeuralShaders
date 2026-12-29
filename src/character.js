@@ -16,7 +16,7 @@ import { fabric } from './fabric.wgsl.js';
 import { skinTileTexture } from './tile.js';
 import { evenOut, normalMaker, piecesOf, shapeOf } from './mesh.js';
 import { bodyOf, partsOf } from './parts.js';
-import { Blink, lidsOf } from './lids.js';
+import { Blink, lidsOf, underLids } from './lids.js';
 import { placesOf, pointsOf, rayComesNear } from './touch.js';
 import { browsOf, withoutBrows } from './brows.js';
 import { groom } from './groom.js';
@@ -40,7 +40,7 @@ export const characterCode =
   /* wgsl */ `
 // tone, oil, pores, learned; colour, pupil; veins, tears, how far the suit gives way, by how much more of it stays, see underwearOf; what hair leaves of the colour
 // of the skin it grows from, and how much of its maps shows; a colour for what stays of the suit, and 1 if there is one; how much of the flaws
-// shows; the parts of the body, see ovals.js
+// shows, how far the lids are closed; the parts of the body, see ovals.js
 struct Look { skin: vec4f, iris: vec4f, eyes: vec4f, scalp: vec4f, underwear: vec4f, flaws: vec4f, ovals: array<vec4f, ${4 * OVALS}> }
 struct Under { colour: vec3f, painted: f32, curve: f32, thick: f32, open: f32, none: f32 }   // the skin that is drawn where a suit gives way, see bare.js
 struct Part { colour: vec4f, more: vec4f, paint: vec4f }   // of fabric: colour, roughness; fuzz, metres between threads. paint: what the picture is multiplied with; 1 if there is one
@@ -141,7 +141,8 @@ fn skinThere(i: Out, spot: Spot, colour: vec3f, painted: f32, marks: vec4f, shap
   // The clear front does not sit where the eye looks, but a little further out: i.shape.w, an angle.
   let c = cos(i.shape.w); let d = sin(i.shape.w); let aside = mat3x3f(c, 0, -d, 0, 1, 0, d, 0, c);
   let turn = mat3x3f(normalize(i.x), normalize(i.y), normalize(i.z)) * aside; let place = normalize(i.home) * aside; let n = turn * place;
-  let s = EyeSurface(normalize(scene.eye.xyz - i.at), n, place, turn, look.iris.rgb, look.iris.w, clamp(look.eyes.x + 0.3 * max(i.values.x, 0), 0, 1), max(look.eyes.y, i.values.z), i.shape.z * i.uv.z, i.shape.x);
+  let s = EyeSurface(normalize(scene.eye.xyz - i.at), n, place, turn, look.iris.rgb, look.iris.w, clamp(look.eyes.x + 0.3 * max(i.values.x, 0), 0, 1), max(look.eyes.y, i.values.z), i.shape.z * i.uv.z, i.shape.x,
+    vec4f(max(i.marks.x - look.flaws.y * 0.011, 0), i.marks.yzw));
   let r = eyeReady(s); let shown = shadowAt(i.at + n * 0.002, i.clip.xy, 0.0024);
   return vec4f(finish(eyeAround(r) + eyeLit(r, sunLight(shown)) + eyeLit(r, fillLight(s.open))), 1);
 }
@@ -332,6 +333,7 @@ const LOOK = {
    options.brows = false: leaves out the eyebrows that a face with two eyes is given, see brows.js, and leaves those that are painted on it.
    maps: { bytes, type } or an image: height, roughness and shine of its skin in one picture, laid on by uv, see skin_maps.js
    options.flaws: what makes skin real, on a face with two eyes and uv, see flaws.js: { seed, freckles, pores, vessels }, the last three say how many; false: none.
+   options.lashes = 'even': the lashes of the file as they are, else they are made finer and uneven, with shorter ones in between, see lashes.js.
    options.lids = false: leaves out the eyelids that a face without moving ones is given, see lids.js; then eyes() does nothing.
    Lashes let through what is behind them, so draw the room before the character. */
 export async function createCharacter(device, options, given) {
@@ -347,7 +349,7 @@ export async function createCharacter(device, options, given) {
     blink = new Blink(),
     remake = normalMaker({ points: home, faces }),
     homeNormals = mesh.normals?.length ? Float32Array.from(mesh.normals) : remake(home);
-  const parts = partsOf({ points: home, faces, parts: mesh.parts }, kinds),
+  const parts = partsOf({ points: home, faces, parts: mesh.parts }, kinds, options.lashes !== 'even'),
     solid = parts.filter((p) => p.kind !== 'lashes'),
     body = bodyOf({ faces }, parts);
   const shape = Float32Array.from(mesh.shape || shapeOf({ points: home, faces: body, normals: homeNormals })),
@@ -413,6 +415,9 @@ export async function createCharacter(device, options, given) {
     skins = parts.filter((p) => p.kind === 'skin'),
     brows = options.brows === false || !face ? null : browsOf({ points: home, normals: homeNormals, faces }, skins, face, hang);
   if (brows) parts.push({ name: 'brows', kind: 'lashes', from: 0, count: 0, lashes: brows });
+
+  if (face) underLids({ points: home, faces }, skins, parts.filter((p) => p.kind === 'eyes'), face, marks);
+  else for (const p of parts) if (p.kind === 'eyes') for (const i of new Set(faces.subarray(p.from, p.from + p.count))) marks.set([1, 1, 0, 0], 4 * i);
 
   // ---- hair ----
   // It lies on skin and clothes, and it shades the skin under it.
@@ -884,7 +889,7 @@ export async function createCharacter(device, options, given) {
           ...rest.colour,
           rest.chosen,
           look.flaws,
-          0,
+          closed,
           0,
           0,
         ]),
@@ -905,6 +910,7 @@ export async function createCharacter(device, options, given) {
       if (now !== closed) {
         lids.turn(skeleton, (closed = now));
         device.queue.writeBuffer(buffers.bones, 48 * told, skeleton, 12 * told);
+        device.queue.writeBuffer(buffers.look, 84, new Float32Array([closed]));
         skinNow = null;
       }
       strands?.ready(encoder, frame, (2 * size) / 2048);
