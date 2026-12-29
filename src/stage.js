@@ -1,10 +1,9 @@
 // What every part that draws needs: the scene as the shaders want it, and a shadow map around the part.
 import { common } from './common.wgsl.js';
-import { room, roomBindings } from './room.wgsl.js';
+import { REACH, room, roomBindings } from './room.wgsl.js';
 
 export const sceneCode = common + room + roomBindings;
 export const DEPTH = 'depth32float'; // of the shadow map
-const REACH = 6; // metres towards the light from where others still throw their shadow on this part
 
 export async function shader(device, code, name) {
   const module = device.createShaderModule({ code, label: name });

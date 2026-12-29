@@ -48,7 +48,7 @@ const LIGHT = {
   fill: { to: [1, 0, 0], colour: [0, 0, 0] },
   back: { to: [0, 0, -1], colour: [0, 0, 0] },
 };
-const OPTIONS = { format: 'rgba16float', depth: 'depth24plus', samples: 4, shadow: 1024, groom: false }; // strands as they were made, so that they can be compared
+const OPTIONS = { format: 'rgba16float', depth: 'depth24plus', samples: 4, shadow: 1024, groom: false, flaws: false, lashes: 'even' }; // strands as they were made, so that they can be compared
 // looks along -z at the origin from `far` metres; the picture is `high` metres high there
 function frameOf({ far = 1, high = 0.1, light = {}, time = 1, casters, size = SIZE } = {}) {
   const t = high / 2 / far,

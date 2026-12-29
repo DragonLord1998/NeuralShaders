@@ -16,10 +16,12 @@ import { fabric } from './fabric.wgsl.js';
 import { skinTileTexture } from './tile.js';
 import { evenOut, normalMaker, piecesOf, shapeOf } from './mesh.js';
 import { bodyOf, partsOf } from './parts.js';
-import { Blink, lidsOf } from './lids.js';
+import { Blink, lidsOf, underLids } from './lids.js';
 import { placesOf, pointsOf, rayComesNear } from './touch.js';
 import { browsOf, withoutBrows } from './brows.js';
 import { groom } from './groom.js';
+import { fullerLips, lighterLips } from './lips.js';
+import { creaseToFold, withoutShade } from './nose.js';
 import { createHair } from './hair.js';
 import { stopsOf } from './hair_moves.js';
 import { thicknessOf } from './hair_shape.js';
@@ -27,6 +29,7 @@ import { sweatPlaces } from './sweat_places.js';
 import { Drips } from './drips.js';
 import { OVALS, freeWay, moveOvals, ovalsOf } from './ovals.js';
 import { leaning, reliefTexture } from './relief.js';
+import { flawTextures, flawsLaid, flawsOf, flawsSeen } from './flaws.js';
 import { skinMapTextures, skinMaps } from './skin_maps.js';
 import { mayBeBare, outsideCode, skinUnder, underwearOf } from './bare.js';
 
@@ -37,8 +40,9 @@ export const characterCode =
   moistureLooked +
   /* wgsl */ `
 // tone, oil, pores, learned; colour, pupil; veins, tears, how far the suit gives way, by how much more of it stays, see underwearOf; what hair leaves of the colour
-// of the skin it grows from, and how much of its maps shows; a colour for what stays of the suit, and 1 if there is one; the parts of the body, see ovals.js
-struct Look { skin: vec4f, iris: vec4f, eyes: vec4f, scalp: vec4f, underwear: vec4f, ovals: array<vec4f, ${4 * OVALS}> }
+// of the skin it grows from, and how much of its maps shows; a colour for what stays of the suit, and 1 if there is one; how much of the flaws
+// shows, how far the lids are closed; the parts of the body, see ovals.js
+struct Look { skin: vec4f, iris: vec4f, eyes: vec4f, scalp: vec4f, underwear: vec4f, flaws: vec4f, ovals: array<vec4f, ${4 * OVALS}> }
 struct Under { colour: vec3f, painted: f32, curve: f32, thick: f32, open: f32, none: f32 }   // the skin that is drawn where a suit gives way, see bare.js
 struct Part { colour: vec4f, more: vec4f, paint: vec4f }   // of fabric: colour, roughness; fuzz, metres between threads. paint: what the picture is multiplied with; 1 if there is one
 @group(1) @binding(0) var<uniform> look: Look;
@@ -53,6 +57,8 @@ struct Part { colour: vec4f, more: vec4f, paint: vec4f }   // of fabric: colour,
 @group(1) @binding(9) var<storage, read> under: array<Under>;   // for each point
 @group(1) @binding(10) var reliefOfSkin: texture_2d<f32>;       // the maps of this very skin, see skin_maps.js
 @group(1) @binding(11) var surfaceOfSkin: texture_2d<f32>;
+@group(1) @binding(12) var flawColour: texture_2d<f32>;         // moles and the like, see flaws.js
+@group(1) @binding(13) var flawSlopes: texture_2d<f32>;
 @group(2) @binding(0) var<uniform> part: Part;
 @group(2) @binding(1) var picture: texture_2d<f32>;             // of the colour of this part, or plain white
 ` +
@@ -63,6 +69,7 @@ struct Part { colour: vec4f, more: vec4f, paint: vec4f }   // of fabric: colour,
   freeWay +
   leaning +
   skinMaps +
+  flawsSeen +
   outsideCode +
   /* wgsl */ `
 struct In {
@@ -125,15 +132,18 @@ fn skinThere(i: Out, spot: Spot, colour: vec3f, painted: f32, marks: vec4f, shap
   return skinAround(r) + skinLitBy(r, sunLightOver(spot, sun.g), sun) + skinLitBy(r, fillLight(open), soft) + skinLitBy(r, backLight(open * i.free.x), soft * i.free.x);
 }
 @fragment fn skinShown(i: Out) -> @location(0) vec4f {
-  let spot = spotAt(i); let colour = textureSample(picture, grainSampler, i.uv.xy).rgb * part.paint.rgb;
-  return vec4f(finish(skinThere(i, spot, colour, part.paint.w, i.marks, i.shape, mapsAt(i.uv.xy, i.home, look.scalp.w))), 1);
+  let spot = spotAt(i); let flaws = flawsAt(i.uv.xy, i.home, look.flaws.x);
+  let colour = textureSample(picture, grainSampler, i.uv.xy).rgb * part.paint.rgb * flaws.tint;
+  var maps = mapsAt(i.uv.xy, i.home, look.scalp.w); maps.rise += flaws.rise; maps.lost += flaws.lost; maps.rough *= flaws.rough;
+  return vec4f(finish(skinThere(i, spot, colour, part.paint.w, i.marks, i.shape, maps)), 1);
 }
 
 @fragment fn eyeShown(i: Out) -> @location(0) vec4f {
   // The clear front does not sit where the eye looks, but a little further out: i.shape.w, an angle.
   let c = cos(i.shape.w); let d = sin(i.shape.w); let aside = mat3x3f(c, 0, -d, 0, 1, 0, d, 0, c);
   let turn = mat3x3f(normalize(i.x), normalize(i.y), normalize(i.z)) * aside; let place = normalize(i.home) * aside; let n = turn * place;
-  let s = EyeSurface(normalize(scene.eye.xyz - i.at), n, place, turn, look.iris.rgb, look.iris.w, clamp(look.eyes.x + 0.3 * max(i.values.x, 0), 0, 1), max(look.eyes.y, i.values.z), i.shape.z * i.uv.z, i.shape.x);
+  let s = EyeSurface(normalize(scene.eye.xyz - i.at), n, place, turn, look.iris.rgb, look.iris.w, clamp(look.eyes.x + 0.3 * max(i.values.x, 0), 0, 1), max(look.eyes.y, i.values.z), i.shape.z * i.uv.z, i.shape.x,
+    vec4f(max(i.marks.x - look.flaws.y * 0.011, 0), i.marks.yzw), look.flaws.z);
   let r = eyeReady(s); let shown = shadowAt(i.at + n * 0.002, i.clip.xy, 0.0024);
   return vec4f(finish(eyeAround(r) + eyeLit(r, sunLight(shown)) + eyeLit(r, fillLight(s.open))), 1);
 }
@@ -261,6 +271,13 @@ function pixelsOf(image, size) {
     at = (t) => Math.max(0, Math.min(size - 1, Math.floor((t % 1) * size)));
   return (u, v) => [0, 1, 2].map((k) => linear(data[4 * (at(v) * size + at(u)) + k] / 255));
 }
+// How a bone stands to the head: 12 numbers. m: matrices, a and h: where those of the bone and of the head begin
+function fromHead(m, a, h) {
+  const out = new Float32Array(12);
+  for (let q = 0; q < 3; q++)
+    for (let k = 0; k < 4; k++) for (let c = 0; c < 3; c++) out[4 * q + k] += m[h + 4 * c + q] * (m[a + 4 * c + k] - (k === 3 ? m[h + 4 * c + 3] : 0));
+  return out;
+}
 // The mean colour (linear) that a picture gives the skin, without lips, nails and what is always wet.
 function meanColour(image, { points: x, uv, faces }, marks, parts) {
   const colour = pixelsOf(image, 256),
@@ -305,6 +322,8 @@ const LOOK = {
   bare: 0,
   underwear: null,
   maps: 1,
+  flaws: 0.7,
+  lidShade: 1,
 };
 
 /* mesh: { points (n x 3), normals, faces, bones (n x 4), weights (n x 4), parts: [[name, from, to]] } as loadCharacter gives it. All but points and faces may be missing.
@@ -319,8 +338,12 @@ const LOOK = {
      skin; middle grey in light (188 of 255 in an image) changes nothing.
    options.groom: how the hair of the file is made fuller, see groom.js: { times, lock, wave, stray, uneven, baby }; false: as it is in the file. Without it there
      are three strands for each one of the file, two where a finger is the pointer, as phones are slower.
+   options.nose = false: leaves the crease beside the nose where, and as dark as, the picture of the skin has it, see nose.js.
+   options.lips = false: leaves lips as thin and as dark as the file has them, see lips.js.
    options.brows = false: leaves out the eyebrows that a face with two eyes is given, see brows.js, and leaves those that are painted on it.
    maps: { bytes, type } or an image: height, roughness and shine of its skin in one picture, laid on by uv, see skin_maps.js
+   options.flaws: what makes skin real, on a face with two eyes and uv, see flaws.js: { seed, freckles, pores, vessels }, the last three say how many; false: none.
+   options.lashes = 'even': the lashes of the file as they are, else they are made finer and uneven, with shorter ones in between, see lashes.js.
    options.lids = false: leaves out the eyelids that a face without moving ones is given, see lids.js; then eyes() does nothing.
    Lashes let through what is behind them, so draw the room before the character. */
 export async function createCharacter(device, options, given) {
@@ -336,7 +359,7 @@ export async function createCharacter(device, options, given) {
     blink = new Blink(),
     remake = normalMaker({ points: home, faces }),
     homeNormals = mesh.normals?.length ? Float32Array.from(mesh.normals) : remake(home);
-  const parts = partsOf({ points: home, faces, parts: mesh.parts }, kinds),
+  const parts = partsOf({ points: home, faces, parts: mesh.parts }, kinds, options.lashes !== 'even'),
     solid = parts.filter((p) => p.kind !== 'lashes'),
     body = bodyOf({ faces }, parts);
   const shape = Float32Array.from(mesh.shape || shapeOf({ points: home, faces: body, normals: homeNormals })),
@@ -400,8 +423,26 @@ export async function createCharacter(device, options, given) {
   // ---- eyebrows ----
   const face = faceOf(eyeballs),
     skins = parts.filter((p) => p.kind === 'skin'),
-    brows = options.brows === false || !face ? null : browsOf({ points: home, normals: homeNormals, faces }, skins, face, hang);
+    lips = options.lips !== false && face && fullerLips({ points: home, normals: homeNormals, faces }, skins, face, marks, [shape, asSkin], remake);
+  if (lips)
+    for (const p of skins)
+      for (const i of new Set(faces.subarray(p.from, p.from + p.count))) {
+        homes.set(home.subarray(3 * i, 3 * i + 3), 6 * i);
+        homes.set(homeNormals.subarray(3 * i, 3 * i + 3), 6 * i + 3);
+      }
+  const brows = options.brows === false || !face ? null : browsOf({ points: home, normals: homeNormals, faces }, skins, face, hang);
   if (brows) parts.push({ name: 'brows', kind: 'lashes', from: 0, count: 0, lashes: brows });
+
+  // The eyes turn, the lids do not: so what is written about them follows.
+  const follows = face && underLids({ points: home, faces }, skins, parts.filter((p) => p.kind === 'eyes'), face, marks),
+    eyesAt = [Infinity, 0]; // from this point to that
+  for (const p of parts)
+    if (p.kind === 'eyes')
+      for (let f = p.from; f < p.from + p.count; f++) {
+        eyesAt[0] = Math.min(eyesAt[0], faces[f]);
+        eyesAt[1] = Math.max(eyesAt[1], faces[f]);
+      }
+  if (!face) for (const p of parts) if (p.kind === 'eyes') for (const i of new Set(faces.subarray(p.from, p.from + p.count))) marks.set([1, 1, 0, 0], 4 * i);
 
   // ---- hair ----
   // It lies on skin and clothes, and it shades the skin under it.
@@ -470,8 +511,13 @@ export async function createCharacter(device, options, given) {
     if (p.kind === 'eyes') continue;
     p.picture = white;
     if (mesh.pictures?.[p.name] && mesh.uv?.length) {
-      const clean = brows && p.kind === 'skin' && ((image) => withoutBrows(image, { points: home, uv, faces }, [p], face));
-      textures.push((p.picture = await pictureTexture(device, mesh.pictures[p.name], 1, clean || undefined)));
+      const own = { points: home, uv, faces },
+        clean = (image) => {
+          if (options.nose !== false && creaseToFold(own, [p], face, pixelsOf(image, 1024))) image = withoutShade(image, own, [p], face);
+          if (lips) image = lighterLips(image, own, [p], face);
+          return brows ? withoutBrows(image, own, [p], face) : image;
+        };
+      textures.push((p.picture = await pictureTexture(device, mesh.pictures[p.name], 1, face && p.kind === 'skin' ? clean : undefined)));
     }
   }
   // Its maps are extra: if they cannot be read, the skin is drawn without them.
@@ -479,6 +525,16 @@ export async function createCharacter(device, options, given) {
     mesh.maps && mesh.uv?.length
       ? await skinMapTextures(device, mesh.maps).catch((error) => (console.warn(`the maps of the skin are left out: ${error.message}`), null))
       : null;
+  // Flaws are painted for this face, on a picture of their own.
+  let flaws = null;
+  if (options.flaws !== false && face && mesh.uv?.length) {
+    const own = { points: home, normals: homeNormals, uv, faces },
+      list = flawsOf(own, skins, face, marks, options.flaws || {});
+    if (list.length)
+      flaws = await flawTextures(device, list, flawsLaid(list, own, skins), PHONE ? 1024 : 2048).catch(
+        (error) => (console.warn(`the flaws of the skin are left out: ${error.message}`), null),
+      );
+  }
   // A picture of skin says itself how dark it is: with that tone it shows as it is.
   const painted = parts.filter((p) => p.kind === 'skin' && p.picture !== white),
     readable = painted.filter((p) => p.picture.image);
@@ -511,7 +567,7 @@ export async function createCharacter(device, options, given) {
     dents: filled(device, new Float32Array(3 * n), U.VERTEX),
     faces: filled(device, faces, U.INDEX),
     bones: filled(device, skeleton, U.STORAGE),
-    look: device.createBuffer({ size: 80 + 4 * ovalsNow.length, usage: U.UNIFORM | U.COPY_DST }),
+    look: device.createBuffer({ size: 96 + 4 * ovalsNow.length, usage: U.UNIFORM | U.COPY_DST }),
   };
   const grain = skinTileTexture(device),
     spread = await spreadTable(device),
@@ -530,6 +586,8 @@ export async function createCharacter(device, options, given) {
       { binding: 9, visibility: V, buffer: { type: 'read-only-storage' } },
       { binding: 10, visibility: F, texture: {} },
       { binding: 11, visibility: F, texture: {} },
+      { binding: 12, visibility: F, texture: {} },
+      { binding: 13, visibility: F, texture: {} },
     ],
   });
   const partLayout = device.createBindGroupLayout({
@@ -562,6 +620,8 @@ export async function createCharacter(device, options, given) {
         { buffer: under },
         (maps?.relief || white.texture).createView(),
         (maps?.surface || white.texture).createView(),
+        (flaws?.colour || white.texture).createView(),
+        (flaws?.slopes || white.texture).createView(),
       ].map((resource, binding) => ({ binding, resource })),
     });
   const smooth = { picture: reliefTexture(device, { size: 1, data: new Int8Array(4) }), tense: filled(device, new Float32Array(1), U.STORAGE) };
@@ -598,7 +658,11 @@ export async function createCharacter(device, options, given) {
   const only = (constants, ...names) =>
     constants && Object.fromEntries(names.filter((name) => name in constants).map((name) => [name, constants[name]]));
   const pipeline = (entryPoint, groups, cullMode, { vertex = 'body', deep = false, constants: given } = {}) => {
-    const constants = maps && entryPoint === 'skinShown' ? { ...given, MAPPED: 1 } : given;
+    const constants = { ...given };
+    if (entryPoint === 'skinShown') {
+      if (maps) constants.MAPPED = 1;
+      if (flaws) Object.assign(constants, { FLAWED: 1 }, Object.fromEntries('LTWH'.split('').map((side, k) => [`FLAW_${side}`, flaws.box[k]])));
+    }
     return device.createRenderPipelineAsync({
       label: deep ? 'depth' : entryPoint,
       layout: device.createPipelineLayout({ bindGroupLayouts: groups }),
@@ -611,7 +675,7 @@ export async function createCharacter(device, options, given) {
       fragment: {
         module: code,
         entryPoint,
-        constants: only(constants, 'RELIEF', 'MIRRORED', 'MAPPED'),
+        constants: only(constants, 'RELIEF', 'MIRRORED', 'MAPPED', 'FLAWED', 'FLAW_L', 'FLAW_T', 'FLAW_W', 'FLAW_H'),
         targets: [{ format, ...(vertex === 'body' ? {} : { blend: over }), writeMask: deep ? 0 : GPUColorWrite.ALL }],
       },
       primitive: { cullMode },
@@ -736,6 +800,8 @@ export async function createCharacter(device, options, given) {
       lids?.turn(skeleton, closed);
       skinNow = null;
       device.queue.writeBuffer(buffers.bones, 0, skeleton);
+      if (follows && lids && follows((i) => fromHead(skeleton, 12 * hang[8 * i], 12 * lids.head)))
+        device.queue.writeBuffer(buffers.marks, 16 * eyesAt[0], marks, 4 * eyesAt[0], 4 * (eyesAt[1] - eyesAt[0] + 1));
       measure(skeleton);
       strands?.pose(skeleton.subarray(0, 12 * told)); // a blink does not wake it
     },
@@ -823,7 +889,8 @@ export async function createCharacter(device, options, given) {
     // to false when this suit does not give way.
     prepareBare: takeBare,
     // tone 0 very light to 1 very dark, oil, pores, iris (colour), pupil, veins, tears; learned: spread light by the network;
-    // maps: 0 to 1, how much of the maps of its skin shows, if it has any;
+    // maps: 0 to 1, how much of the maps of its skin shows, if it has any; flaws: 0 to 1, how strong moles, freckles, spots and the like are;
+    // lidShade: 0 none to 1.5, how dark the eyeball is under the lids and in the corners, 1 as in life;
     // bare: 0 to 1, how far the suit gives way to skin where the file allows it (see bare.js), for somebody who wears clothes over it; the rest of it always stays.
     // underwear: { colour, grow } for that rest: another colour than the suit has, and by how many centimetres more of it stays; null: as in the file.
     // hair: its colour; fabric: { name of the part: { colour, rough, fuzz, thread } }. tone and hair may be null: as the character came
@@ -850,6 +917,10 @@ export async function createCharacter(device, options, given) {
           look.maps,
           ...rest.colour,
           rest.chosen,
+          look.flaws,
+          closed,
+          look.lidShade,
+          0,
         ]),
       );
       for (const p of parts)
@@ -868,13 +939,14 @@ export async function createCharacter(device, options, given) {
       if (now !== closed) {
         lids.turn(skeleton, (closed = now));
         device.queue.writeBuffer(buffers.bones, 48 * told, skeleton, 12 * told);
+        device.queue.writeBuffer(buffers.look, 84, new Float32Array([closed]));
         skinNow = null;
       }
       strands?.ready(encoder, frame, (2 * size) / 2048);
       drips.step(Math.min(frame.dt || 0, 0.1), (i) =>
         pointsOf((offBy ? moved : home).subarray(3 * i, 3 * i + 3), hang.subarray(8 * i, 8 * i + 8), skeleton),
       );
-      device.queue.writeBuffer(buffers.look, 80, moveOvals(ovals, skeleton, { eye: frame.eye, pixel: pixelOf(frame) }, ovalsNow));
+      device.queue.writeBuffer(buffers.look, 96, moveOvals(ovals, skeleton, { eye: frame.eye, pixel: pixelOf(frame) }, ovalsNow));
       stage.prepare(encoder, frame, middle, size, character.cast);
       strands?.light(encoder, frame);
     },
@@ -934,6 +1006,7 @@ export async function createCharacter(device, options, given) {
       for (const r of [smooth, relief]) for (const part of [r?.picture, r?.tense]) part?.destroy();
       under.destroy();
       for (const t of Object.values(maps || {})) t.destroy();
+      for (const t of [flaws?.colour, flaws?.slopes]) t?.destroy();
       for (const t of textures) if (t.own) t.texture.destroy();
       for (const b of Object.values(buffers)) b.destroy();
       for (const p of parts) for (const b of [p.uniform, ...(p.memory || [])]) b?.destroy();

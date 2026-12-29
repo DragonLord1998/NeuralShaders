@@ -9,6 +9,11 @@ This list is brought up to date with every change that finishes something. "Done
 - [x] Skin from the lightest to the darkest, with light that travels inside it, pores and redness
 - [x] Eyes, eyelids that blink, lashes, lips and nails
 - [x] Hair with three times the strands, in locks, with uneven ends, and eyebrows of single hairs that are not each other's mirror
+- [x] Moles, freckles, broken vessels, spots, a scar and uneven redness on the face
+- [x] Vessels and red, wet flesh in the corners of the eyes, the shade that lids throw on the ball, with a slider, wrinkles under the eyes, and lashes of uneven length
+- [x] A fuller upper lip for Alex, without the dark painted line
+- [x] Shadows on skin that get softer the further away the thing is that throws them, and a portrait light in the demo
+- [x] The crease beside the nose where the face has its fold
 - [x] Hair that moves, lies on pillows and gets wet
 - [x] Sweat as a shine, then beads, and water that runs or clings
 - [x] Clothes with weave, silk and satin, dry and wet
@@ -30,6 +35,8 @@ This list is brought up to date with every change that finishes something. "Done
 
 ## Next
 
+- [ ] Down on the skin
+- [ ] Skin above the inner corner of the eye that does not smear when the lids close
 - [ ] A face for Alex that is not the same on both sides: its colour, height and roughness maps are mirrored, down to the moles
 - [ ] A map of how light scatters in the skin of Alex; until then it is worked out from the shape
 - [ ] The maps of the skin timed on a real graphics card

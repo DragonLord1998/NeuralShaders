@@ -13,10 +13,12 @@ Plain WGSL and ES modules: no build step, no dependencies. Use the pieces of sha
 Everything in this list is tested in Chrome on an Intel laptop. We have not tried it on a phone or in Safari ourselves. Until 28 December 2026 Safari refused characters with hair ("color target pixel format ... is incompatible with shader output data type"), and some versions (WebKit before its release branch 7625) left out the relief of muscles that pull. Both are mended after reading the rules in WebKit, and `tests/safari.mjs` watches over them.
 
 - [x] Skin from the lightest to the darkest, coloured by melanin and blood, with light that travels inside it, pores, oil, and redness that comes and goes
-- [x] Eyes with a clear front, a moist film and the shade of the lids, lips, nails, and lashes as fine lines
+- [x] Eyes with a clear front, a moist film and the shade of the lids, fine vessels and red flesh in the corners, lips, nails, and lashes as fine lines of uneven length
 - [x] Eyelids that blink, close and go along with the eyes, also for faces that have none that move
 - [x] Hair as it grows: three fine strands for each one in the file, 42,700 for Alex, which gather in locks, wave a little, end unevenly and stand off here and there; no two hold quite the same pigment
-- [x] Eyebrows as hairs, some 560 on each side, rooted in the skin, and one side is not the mirror of the other; painted ones are taken off the skin
+- [x] Eyebrows as hairs, some 900 on each side, rooted in the skin, and one side is not the mirror of the other; painted ones are taken off the skin
+- [x] Moles, freckles, broken vessels, spots and their marks, a scar, clogged pores and red patches on the face, with colour, height and roughness together, and not the same on both sides
+- [x] The crease beside the nose lies in the fold of the face, not as a red ring on the cheek
 - [x] Hair that moves on the graphics card: it swings, lies on head, neck and shoulders, blows in the wind, hangs in strands when wet, and comes to rest
 - [x] Maps of height, roughness and shine, so that Alex has pores, creases and oily places of its own
 - [x] The colour picture of a character, which still flushes, pales and changes its tone as skin does
@@ -153,12 +155,44 @@ The time comes from `frame.dt`. Without a call they stay open. If the eyes have 
 
 #### Eyebrows
 
-A face with two eyes gets eyebrows of single hairs, see `brows.js`. At the nose they stand up, further out they lie along the brow, the lower ones upwards and the upper ones downwards. Each is rooted in the skin and goes with it, also when the lids move it or flesh does. Left and right differ in height, arch, fullness and every hair, because a face that is its own mirror looks made. Brows that are painted on the picture of the skin are taken off it when it is loaded, and the file stays as it is. A bump map of your own that has painted brows in it needs the same done to it.
+A face with two eyes gets eyebrows of single hairs, see `brows.js`. At the nose they stand up, further out they lie along the brow, the lower ones upwards and the upper ones downwards. Each is rooted in the skin and goes with it, also when the lids move it or flesh does. Left and right differ in height, arch, fullness and every hair, because a face that is its own mirror looks made. Brows that are painted on the picture of the skin are taken off it when it is loaded, if there are dark hairs on it at all, and the file stays as it is. A bump map of your own that has painted brows in it needs the same done to it.
 
 - `character.look({ fabric: { brows: { colour: '#48332a' } } })` gives them another colour. They do not follow the colour of the hair.
 - `createCharacter(device, { brows: false, ... }, mesh)` leaves them out, and the painted ones where they are.
 
 They all have one shape, fitted to the brows that were painted on Alex and stretched to how far the eyes are apart; Sam gets the same.
+
+#### Imperfections
+
+A face with two eyes gets what no real skin is without, see `flaws.js`: 8 moles, some of them raised, 190 freckles over nose and cheeks, 230 clogged pores, fine broken vessels beside the nostrils and on the cheeks, three spots with a red ring, the marks of older ones, a scar near the left eyebrow, uneven redness, a few dry places, and round the eyes shade in the hollows, wrinkles and fine creases under the lower lid, and two veins that shine through. Each is a place on the face, painted once when it is loaded onto a picture that only the face has. That picture lies on top of any skin, painted or plain, and changes colour, height and roughness together, so that a raised mole also catches the light. No normal map is needed for it: the slopes are worked out from the height, as they are for the maps of the skin. Limbs have none, because the left and right limbs of Alex share one place on the picture.
+
+- `character.look({ flaws: 0.7 })`, 0 to 1, sets how strong they are; in the demo it is the slider under "Imperfections".
+- `createCharacter(device, { flaws: { seed: 5, freckles: 60, pores: 100, vessels: 4 }, ... }, mesh)` deals them out anew; `flaws: false` leaves them all out.
+
+Where the moles, spots and marks are, how large and how dark, are choices of taste, not measured on anybody. Alex and Sam have the same ones.
+
+#### Eyes from near
+
+- **Vessels.** They come into the white from both corners, wind, fork twice and thin out before the iris. `character.look({ veins: 0.1 })` sets how red they are; in the demo it is "Tired".
+- **Shade.** When the character is made, the distance from each point of the eyeball to both lids and both corners is measured. The lids count as walls beside the ball: the nearer a place is to them, the less of the room it sees, and what they give back is reddish. So the ball, white and iris alike, is dark under the upper lid, in the corners and a little along the lower lid. On the skin the fold of the upper lid and the lines where lashes stand are darker as well. `character.look({ lidShade: 1 })` sets how dark the ball gets, 0 not at all to 1.5; in the demo it is "Shade on the eyes" under "Eyelids". How high the walls are was chosen by eye, not measured. Closing the lids moves the shade along, and when the eyes turn, it stays with the lids. A face without two eyes has none of this.
+- **The inner corner.** A small lump of red, wet flesh lies there and a thin fold of the white beside it. On Alex's picture it was painted nearly black, so it is made lighter.
+- **Lashes.** Those of the files are all as thick and as long as each other. `lashes.js` makes them thinner and of uneven length, lets them lean on one another in small locks, puts a shorter one between each two, and leaves the inner corner free. `createCharacter(device, { lashes: 'even', ... }, mesh)` leaves them as they are in the file.
+
+What to change was found by letting Nano Banana and GPT Image turn a picture of this renderer into a photo, and looking at the difference. Nothing of those pictures is in this repo.
+
+#### Lips
+
+The red of Alex's upper lip turned under right below its edge and looked at the floor, so from in front it was a dark, flat band. `lips.js` finds such a lip when the character is made. It brings the upper lip forward by up to 3.3 mm and the lower one by 2 mm, gives the upper one a round front, evens out the normals, and makes the upper lip and the dark line painted where the lips meet as light as the lower one. Where the lips touch, no light of the room is mirrored, or a grey line would show there. The files stay as they are. The numbers are Alex's and were chosen by eye; lips that are round already, as Sam's, are left alone. `createCharacter(device, { lips: false, ... }, mesh)` leaves them as in the file.
+
+#### Light on a face
+
+In the demo Alex and Sam now stand under one lamp from above and beside them, with little light from the room, so that brow, nose, lips and chin throw shade. `light` and the sliders under "Light" still set it; the other views keep the light they had.
+
+A lamp is no point, so on skin the edge of a shadow gets wider the further away the thing is that throws it, 2.4 to 12 mm (`shadowWidth` in `room.wgsl.js`). Loose hair makes a soft veil on the neck instead of blotches, and what touches the skin still throws a crisp shadow. For a picture filled with skin this took 7 % more time with a software renderer; on a graphics card it is not measured. Clothes, eyes and hair have the edge they had.
+
+#### The crease beside the nose
+
+On Alex's picture the shade beside the nose was painted some 2.5 mm further out than the fold that the face has, so it was seen as a red ring on the cheek. `nose.js` looks for such a dark line when the picture is loaded. If it is there, the places on the pictures move, so that colour, height, roughness and shine come to lie in the fold together, and half of the painted shade goes, because the light of the scene shades the fold itself. The files stay as they are, and a face without such a line, as Sam's, is left alone. The numbers in it are Alex's. `createCharacter(device, { nose: false, ... }, mesh)` leaves it all as painted.
 
 #### Touch
 
@@ -233,6 +267,9 @@ Hair was combed as it is in the file, and that is how it comes to rest. Four sec
 | `prints.js` | patterns for fabric, as small pictures made from numbers |
 | `groom.js` | `groom(hair)` makes the hair of a file fuller; no graphics card needed |
 | `brows.js` | eyebrows as hairs, and a picture of skin without painted ones |
+| `flaws.js` | moles, freckles, vessels, spots, a scar and the like, painted on top of any skin |
+| `nose.js` | the painted crease beside the nose brought to the fold of the face, and made weaker |
+| `lips.js` | lips that are too thin made fuller, and the dark line painted between them lighter |
 | `bare.js` | the colour of the skin where a suit gives way: `skinUnder` |
 | `eye.wgsl.js`, `hair.wgsl.js`, `fabric.wgsl.js` | the same pattern: surface, ready, lit, around; `dropsShine` in the last one is for the drops that stand on soaked cloth |
 | `hair_moves.wgsl.js` | six compute passes that move hair; `hair_moves.js` runs them |
@@ -316,6 +353,10 @@ This opens a real Chrome without a window; to use one that is installed already:
 - a character file is read with its picture, marks and hair, and with its shape file, but not with that of another; the shape files in this repo belong to the characters as they are now
 - the shade of hair and of a loose net makes skin darker, not redder, and lies evenly on the neck of Alex
 - the fuller hair of Alex grows only where hair grows in the file; the eyebrows lie on the skin, go with it and are not each other's mirror, and painted ones are gone from the picture while the rest of it stays (`tests/brows.mjs`)
+- Alex's lips come forward without a step, nothing else moves, the red of the upper lip looks less at the floor, and Sam's lips stay (`tests/lips.mjs`)
+- a painted crease beside the nose is found and comes to lie in the fold, the skin is nowhere folded over, and an even skin stays as it is (`tests/nose.mjs`)
+- moles, freckles, vessels, spots and the scar lie on the skin of the face, not on eyes or limbs, are the same every time and not the same on both sides; wrinkles and shade lie round the eyes (`tests/flaws.mjs`)
+- uneven lashes are never longer than those of the file, the same every time, and go along with the lids (`tests/lids.mjs`)
 - a ray that passes beside the ball or beside Alex finds the skin next to it, and the next place if that one is hidden
 - on made-up graphics cards of different speed the picture gets fewer points until it is in time, more when there is time again, and does not go to and fro
 - the picture of a character keeps its colours and still flushes; lashes take the same light from near and from afar
@@ -353,6 +394,8 @@ Dry hair near by is lit at the points of its strands only, and the picture reads
 - Dents move the skin, but do not change how light falls on it.
 - Lashes throw no shadow. Lids move, but cheeks and brows do not go along.
 - Eyebrows throw no shadow either, and there is one shape of them. The painted hairs at the hairline of Alex are still a picture.
+- The red flesh in the inner corner of the eye is drawn on the ball and on the skin, it is no lump in the mesh. Skin has no down. When Alex's eyes are closed, the skin above their inner corner is stretched and too dark.
+- The fold beside Alex's nose is shallow in the mesh itself, so some of its shade is still painted.
 - How much hair shades the skin under it is worked out for hair as it was combed; when it swings aside, its real shadow goes along, but not this softer one.
 - Alex's maps are mirrored: colour, height and roughness are the same on both sides of the face. Only the shine differs.
 - What the maps of the skin cost was not timed on a real graphics card yet.

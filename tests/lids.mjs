@@ -207,4 +207,23 @@ check(
   lash.count === 14 && Math.abs(Math.abs(ends[0] - ends[1]) - 0.008) < 1e-6 && !rests && lifts && off < 1e-6,
   'a lash is a line from root to tip; it is worked out anew only when the face there has moved, and then moves along',
 );
+// ten of them in a row, 0.6 mm apart, made uneven
+const row = Array.from({ length: 10 }, (_, k) => tube.map((v, i) => v + (i % 3 ? 0 : 0.0006 * k))).flat(),
+  all = Array.from({ length: 10 }, (_, k) => sides.map((v) => v + 18 * k)).flat(),
+  made = (move) => lashesOf({ points: Float32Array.from(row, (v, i) => v + (i % 3 === 1 ? move : 0)), faces: Uint32Array.from(all) }, 0, all.length / 3, true),
+  uneven = made(0),
+  tall = Array.from({ length: uneven.lashes }, (_, l) => Math.abs(uneven.lines[12 * (7 * l + 6) + 2] - uneven.lines[12 * 7 * l + 2])),
+  roots = Array.from({ length: uneven.lashes }, (_, l) => uneven.lines[12 * 7 * l]),
+  same = made(0).lines.every((v, i) => v === uneven.lines[i]);
+uneven.follow(Float32Array.from(row, (v, i) => v + (i % 3 === 1 ? 0.01 : 0)));
+check(
+  uneven.lashes === 20 &&
+    same &&
+    Math.max(...tall) < 0.0081 &&
+    Math.min(...tall) > 0.0026 &&
+    new Set(tall.map((v) => Math.round(v * 1e5))).size > 12 &&
+    roots.every((v) => v > -1e-6 && v < 0.0054 + 1e-6) &&
+    made(0.01).lines.every((v, i) => Math.abs(v - uneven.lines[i]) < 1e-5),
+  'made uneven there are twice as many, none longer than those of the file, all of other lengths, the same every time, and they go along with the lid',
+);
 process.exit(ok ? 0 : 1);
