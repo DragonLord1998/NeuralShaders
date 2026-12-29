@@ -1,4 +1,4 @@
-"""Makes maps/alex.jpg: height, roughness and shine of Alex's skin in one picture, see src/skin_maps.js.
+"""Makes maps/before/alex.jpg: height, roughness and shine of Alex's skin in one picture, see src/skin_maps.js.
 
     pip install numpy scipy pillow
     python tools/skin_maps.py        # NeuralCharacterEngine lies beside this folder
@@ -79,7 +79,7 @@ def main():
     shine *= np.clip(1 + 0.05 * np.minimum(lower, 0), 0.35, 1) * np.clip(1 + 0.02 * np.maximum(lower, 0), 1, 1.12)
 
     out = np.stack([height, rough, np.clip(128 * shine, 0, 255)], -1).round().astype(np.uint8)
-    to = HERE / "maps/alex.jpg"
+    to = HERE / "maps/before/alex.jpg"
     to.parent.mkdir(exist_ok=True)
     # 4:4:4: each colour is a map of its own, none may be blurred
     Image.fromarray(out).save(to, quality=90, subsampling=0, optimize=True)

@@ -29,8 +29,9 @@ async function bytesOf(url) {
 
 // shape: the address of the file with the shape of its skin, made by tools/shapes.mjs. Without it createCharacter works that out, for a second or more
 // maps: the address of a picture with height, roughness and shine of its skin, see skin_maps.js
-export async function loadCharacter(url, { shape, maps } = {}) {
-  const [file, made, drawn] = await Promise.all([
+// pictures: { material: address }, pictures of colour in place of those in the file
+export async function loadCharacter(url, { shape, maps, pictures } = {}) {
+  const [file, made, drawn, ...others] = await Promise.all([
     bytesOf(url),
     shape &&
       bytesOf(shape).catch((error) => {
@@ -42,8 +43,14 @@ export async function loadCharacter(url, { shape, maps } = {}) {
         console.warn(`${error.message}; the skin is drawn without its maps`);
         return null;
       }),
+    ...Object.entries(pictures || {}).map(([name, at]) =>
+      bytesOf(at).then(
+        (bytes) => [name, bytes],
+        (error) => (console.warn(`${error.message}; the picture in the file is taken`), null),
+      ),
+    ),
   ]);
-  return readCharacter(file, { shape: made, maps: drawn });
+  return readCharacter(file, { shape: made, maps: drawn, pictures: Object.fromEntries(others.filter(Boolean)) });
 }
 
 /* mesh = {
@@ -56,8 +63,8 @@ export async function loadCharacter(url, { shape, maps } = {}) {
      hair (if there is any): { count, points, at, guides, guidePoints, ledBy, share, colour, stiffness, bone }, see createHair
      joints: names, places: where each bone begins (J x 3), up: the bone that each one hangs on, or -1
      extras } */
-// file: the whole .glb as an ArrayBuffer; shape: the bytes of its shape file, maps: those of the picture with its maps, if there are any
-export function readCharacter(file, { shape, maps } = {}) {
+// file: the whole .glb as an ArrayBuffer; shape: the bytes of its shape file, maps: those of the picture with its maps, pictures: { material: bytes } in place of its own, if there are any
+export function readCharacter(file, { shape, maps, pictures: instead = {} } = {}) {
   const head = new DataView(file);
   if (head.byteLength < 20 || head.getUint32(0, true) !== 0x46546c67) throw Error('not a .glb file');
   const long = head.getUint32(12, true),
@@ -125,7 +132,8 @@ export function readCharacter(file, { shape, maps } = {}) {
       const look = material?.pbrMetallicRoughness;
       colours[name] = (look?.baseColorFactor || [0.6, 0.6, 0.6]).slice(0, 3);
       const drawn = look?.baseColorTexture && picture(look.baseColorTexture.index);
-      if (drawn) pictures[name] = drawn;
+      if (instead[name]) pictures[name] = { bytes: instead[name], type: '' };
+      else if (drawn) pictures[name] = drawn;
     }
   }
   if (!n) throw Error('no mesh in this .glb');

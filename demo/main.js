@@ -7,6 +7,13 @@ const $ = (id) => document.getElementById(id);
 // the free example characters, if that repo lies next to this one
 const ALEX = '../NeuralCharacterEngine/examples/alex.glb',
   SAM = '../NeuralCharacterEngine/examples/sam.glb';
+// The skin of Alex: colour, and height, roughness and shine. At full size it takes some 400 MB on the graphics card, too much for phones.
+const SKINS = {
+  New: { maps: 'maps/alex.jpg', pictures: { skin: 'maps/alex_colour.jpg' } },
+  'New, full size': { maps: 'maps/4k/alex.jpg', pictures: { skin: 'maps/4k/alex_colour.jpg' } },
+  Before: { maps: 'maps/before/alex.jpg' },
+};
+let worn = 'New';
 const SAMPLES = 4;
 
 // ---- everything that can be set ----
@@ -84,7 +91,7 @@ const VIEWS = {
   Hair: { groups: [HAIR], make: () => [], hair: true, cam: { far: 0.42, ...turned(0.4) }, hint: 'A lock of 9,000 strands.' },
   Alex: {
     groups: [MAPS, ...SKIN, EYE, LIDS, LOCKS],
-    make: async () => [await loadCharacter(ALEX, { shape: 'shapes/alex.shape', maps: 'maps/alex.jpg' })],
+    make: async () => [await loadCharacter(ALEX, { shape: 'shapes/alex.shape', ...SKINS[worn] })],
     dye: '#2e1d14', // the file says nearly black; brown goes with the eyebrows
     cam: { far: 0.72, yaw: 0.35, pitch: 0.02 },
     // role, how far from where its bone begins, distance, and from where
@@ -277,6 +284,14 @@ function placeOf([role, by]) {
 const does = (name) => (act = { of: MOVES[name], since: now });
 const lookAt = (look) => Object.assign(cam, { at: placeOf(look), far: look[2], yaw: look[3], pitch: 0.02 });
 
+// Another skin for Alex, seen from where one looks now.
+async function wear(name) {
+  const from = structuredClone(cam);
+  worn = name;
+  await show('Alex');
+  if (shown.name === 'Alex') Object.assign(cam, from);
+}
+
 function buildViews() {
   for (const name of Object.keys(VIEWS)) {
     const b = document.createElement('button');
@@ -317,9 +332,15 @@ function buildControls() {
       row.append(b);
     }
     f.append(row);
+    return row;
   };
   if (shown.view.look) buttons(field('Look at'), Object.keys(shown.view.look), (n) => lookAt(shown.view.look[n]));
   if (shown.view.look) buttons(field('Move'), Object.keys(MOVES), does);
+  if (shown.name === 'Alex' && VIEWS.Alex.skins !== false) {
+    const small = matchMedia('(pointer: coarse)').matches, // phones and tablets
+      row = buttons(field('Skin of Alex'), Object.keys(SKINS).filter((n) => !small || !n.endsWith('full size')), wear);
+    for (const b of row.children) b.ariaPressed = b.textContent === worn;
+  }
   // eyes and hair do not use the network
   const light = shown.view.groups.includes(SKIN[0]) || shown.name === 'Tones' ? LIGHT : LIGHT.filter((r) => r[0] !== 'learned');
   for (const [title, ...rows] of [...shown.view.groups, light]) {
@@ -555,6 +576,7 @@ addEventListener('drop', async (e) => {
   if (!file) return;
   const url = URL.createObjectURL(file);
   VIEWS.Alex.make = async () => [await loadCharacter(url)];
+  VIEWS.Alex.skins = false;
   VIEWS.Alex.dye = null;
   await show('Alex');
 });

@@ -22,6 +22,7 @@ This list is brought up to date with every change that finishes something. "Done
 - [x] No thin dark line at the outline of fabric
 - [x] Alex and Sam in a dress while they walk, stretch, jump and sit, looked at from near
 - [x] Maps of height, roughness and shine for the skin of Alex, with a switch in the demo that takes them away
+- [x] A new skin for Alex at 4K for head and body each, not the same on both sides of the face, with a switch in the demo to the one before
 - [x] `show/`: a small stage with a panel for phone, tablet and mouse, which the demos of NeuralBody and NeuralMotion share
 
 ## In progress
@@ -30,8 +31,8 @@ This list is brought up to date with every change that finishes something. "Done
 
 ## Next
 
-- [ ] A face for Alex that is not the same on both sides: its colour, height and roughness maps are mirrored, down to the moles
-- [ ] A map of how light scatters in the skin of Alex; until then it is worked out from the shape
+- [ ] Left and right limbs of Alex with pictures of their own; now they share one
+- [ ] The map of how light scatters in the skin of Alex used by the shader: the file is there, but it is still worked out from the shape
 - [ ] The maps of the skin timed on a real graphics card
 - [ ] Tests on a real iPad and phone
 - [ ] Sweat and water that cost less, for phones

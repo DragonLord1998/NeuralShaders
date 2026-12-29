@@ -8,6 +8,6 @@
   },
   "files": {
     "shapes": ["shapes/alex.shape", "shapes/sam.shape"],
-    "maps": ["maps/alex.jpg"]
+    "maps": ["maps/alex.jpg", "maps/alex_colour.jpg"]
   }
 }
