@@ -40,6 +40,13 @@ export function lipMoves(out, down, before, upper) {
   return [much * LOWER * (1 - ramp(0.55, 1.45, t)), 0];
 }
 
+// How much a place is hidden where the lips meet: no room is mirrored there, or it would be seen as a grey line between them.
+function tuckedAt(out, down) {
+  const [, top, line, low] = linesAt(out),
+    t = down < line ? (line - down) / (line - top) : (down - line) / (low - line);
+  return (1 - ramp(0.05, 0.3, t)) * (1 - ramp(19, 23, out));
+}
+
 /* Moves the points of thin lips forward, and turns normals and lets in light with them. Gives true, or false if this face has none and stays as it is.
    mesh: { points, normals, faces }, parts: those of skin, face: { at, apart } from the eyes, marks: for each point four numbers, the first how much it is lip,
    shapes: lists with for each point four numbers, the third how much of the room it sees, remake: from normalMaker */
@@ -63,12 +70,13 @@ export function fullerLips({ points: x, normals, faces }, parts, face, marks, sh
         down = (face.at[1] - x[3 * i + 1]) / mm,
         line = linesAt(out)[2],
         upper = down < line + 0.8 && was[3 * i + 1] < (down < line - 2 ? 1 : 0); // near the line the upper one looks down and the lower one up
-      moved.set(i, [...(!upper && down < line - 1.5 ? [0, 0] : lipMoves(out, down, (x[3 * i + 2] - face.at[2]) / mm, upper)), upper]);
+      if (!upper && down < line - 1.5) moved.set(i, [0, 0, false, 0]); // inside the mouth, or the skin above it
+      else moved.set(i, [...lipMoves(out, down, (x[3 * i + 2] - face.at[2]) / mm, upper), upper, tuckedAt(out, down)]);
     }
-  for (const [i, [forward, down, upper]] of moved) {
+  for (const [i, [forward, down, upper, tucked]] of moved) {
     x[3 * i + 2] += forward * mm;
     x[3 * i + 1] -= down * mm;
-    if (upper) for (const s of shapes) s[4 * i + 2] = mix(s[4 * i + 2], 0.95, (0.8 * forward) / UPPER);
+    for (const s of shapes) s[4 * i + 2] = mix(s[4 * i + 2], upper ? 0.95 : s[4 * i + 2], (0.8 * forward) / UPPER) * (1 - 0.8 * tucked);
   }
   // What the file says of the normals stays, turned by as much as the faces have turned.
   const now = remake(x);
@@ -83,7 +91,7 @@ export function fullerLips({ points: x, normals, faces }, parts, face, marks, sh
   return true;
 }
 
-// Points lie 3 mm apart on a lip that turns by 90 degrees within 5: without this the light on it ends in teeth. moved: point -> [forward, down, whether it is the upper lip]
+// Points lie 3 mm apart on a lip that turns by 90 degrees within 5: without this the light on it ends in teeth. moved: point -> [forward, down, whether it is the upper lip, how much it is hidden]
 function evenNormals({ points, normals, faces }, list, moved) {
   const { to } = places(points),
     beside = new Map(); // place -> the places around it
