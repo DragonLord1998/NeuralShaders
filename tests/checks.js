@@ -643,7 +643,7 @@ export async function run(print) {
       uv = Float32Array.from({ length: 2 * (round.points.length / 3) }, (_, i) => 0.5 + round.points[3 * (i >> 1) + (i & 1)] / 0.06),
       frame = { light: { to: [0.5, 0.3, 0.8] } },
       drawn = async (of, high = 0.07, look = {}) => {
-        const size = 64,
+        const size = 512,
           maps = of && new OffscreenCanvas(size, size);
         if (maps) {
           const dots = new ImageData(size, size);
@@ -662,7 +662,7 @@ export async function run(print) {
       smooth = await drawn(() => [128, 90, 128]),
       dull = await drawn(() => [128, 149, 0]),
       strong = await drawn(() => [128, 149, 230]),
-      ridges = (x) => [x % 8 < 4 ? 118 : 138, 149, 128],
+      ridges = (x) => [32 + 12 * Math.abs((x % 32) - 16), 149, 128],
       ridged = await drawn(ridges),
       off = await drawn(ridges, 0.07, { maps: 0 });
     const [plain, smoother, duller, stronger] = [none, smooth, dull, strong].map((p) => measured(p));
