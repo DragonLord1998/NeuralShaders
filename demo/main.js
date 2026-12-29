@@ -21,6 +21,7 @@ const set = {
   cold: 0,
   learned: true,
   maps: true,
+  flaws: 0.7,
   side: 0.55,
   height: 0.6,
   strength: 1.7,
@@ -44,6 +45,7 @@ const SKIN = [
 ];
 const EYE = ['Eye', ['iris', 'Colour'], ['pupil', 'Pupil', 0, 1], ['veins', 'Tired', 0, 1], ['tears', 'Tears', 0, 1]];
 const MAPS = ['Maps of the skin', ['maps', 'Bumps, roughness and shine']];
+const FLAWS = ['Imperfections', ['flaws', 'Moles, freckles, spots', 0, 1]];
 const LIDS = ['Eyelids', ['closed', 'Closed', 0, 1]];
 const HAIR = ['Hair', ['dark', 'Brown pigment', 0, 8], ['red', 'Red pigment', 0, 4], ['rough', 'Dryness', 0.2, 0.6], ['wet', 'Wet', 0, 1]];
 const LOCKS = ['Hair', ['dye', 'Colour'], ['brow', 'Eyebrows'], ['stiff', 'Stiffness', 0, 1], ['rough', 'Dryness', 0.2, 0.6], ['wind', 'Wind', 0, 6]];
@@ -83,7 +85,7 @@ const VIEWS = {
   },
   Hair: { groups: [HAIR], make: () => [], hair: true, cam: { far: 0.42, ...turned(0.4) }, hint: 'A lock of 9,000 strands.' },
   Alex: {
-    groups: [MAPS, ...SKIN, EYE, LIDS, LOCKS],
+    groups: [FLAWS, MAPS, ...SKIN, EYE, LIDS, LOCKS],
     make: async () => [await loadCharacter(ALEX, { shape: 'shapes/alex.shape', maps: 'maps/alex.jpg' })],
     dye: '#2e1d14', // the file says nearly black; brown goes with the eyebrows
     cam: { far: 0.72, yaw: 0.35, pitch: 0.02 },
@@ -100,7 +102,7 @@ const VIEWS = {
     hint: 'Tap to press the skin, drag to turn. Hair and face react to all the sliders and buttons.',
   },
   Sam: {
-    groups: [...SKIN, EYE, LIDS, ['Hair', ['brow', 'Eyebrows']]],
+    groups: [FLAWS, ...SKIN, EYE, LIDS, ['Hair', ['brow', 'Eyebrows']]],
     make: async () => [await loadCharacter(SAM, { shape: 'shapes/sam.shape' })],
     cam: { far: 0.85, yaw: 0.35, pitch: 0.02 },
     look: { Face: ['head', [0, 0.08, 0.05], 0.85, 0.35], Whole: ['hips', [0, -0.1, 0], 3.4, 0.35] },
