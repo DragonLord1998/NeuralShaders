@@ -204,7 +204,7 @@ What to change was found by letting Nano Banana and GPT Image turn a picture of 
 
 #### Lips
 
-The red of Alex's upper lip turned under right below its edge and looked at the floor, so from in front it was a dark, flat band. `lips.js` finds such a lip when the character is made. It brings the upper lip forward by up to 3.3 mm and the lower one by 2 mm, gives the upper one a round front, evens out the normals, and makes the upper lip and the dark line painted where the lips meet as light as the lower one. The files stay as they are. The numbers are Alex's and were chosen by eye; lips that are round already, as Sam's, are left alone. `createCharacter(device, { lips: false, ... }, mesh)` leaves them as in the file.
+The red of Alex's upper lip turned under right below its edge and looked at the floor, so from in front it was a dark, flat band. `lips.js` finds such a lip when the character is made. It brings the upper lip forward by up to 3.3 mm and the lower one by 2 mm, gives the upper one a round front, evens out the normals, and makes the upper lip and the dark line painted where the lips meet as light as the lower one. Where the lips touch, no light of the room is mirrored, or a grey line would show there. The files stay as they are. The numbers are Alex's and were chosen by eye; lips that are round already, as Sam's, are left alone. `createCharacter(device, { lips: false, ... }, mesh)` leaves them as in the file.
 
 #### Light on a face
 
