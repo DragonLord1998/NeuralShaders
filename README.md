@@ -138,7 +138,7 @@ Alex has these, all made by `python tools/alex_maps.py`:
 
 | File | Size | What it is |
 | --- | --- | --- |
-| `maps/alex_colour.jpg` | 4096 x 2048 | colour, without painted brows, as they are hairs now |
+| `maps/alex_colour.jpg` | 4096 x 2048 | colour, without painted brows, as they are hairs now; a picture without them is left as it is at load |
 | `maps/alex.jpg` | 4096 x 2048 | height, roughness and shine |
 | `maps/4k/` | 8192 x 4096 | the same two at full size: 4096 x 4096 for the head and as much for the body |
 | `maps/before/alex.jpg` | 4096 x 2048 | the maps before these, made by `tools/skin_maps.py` |

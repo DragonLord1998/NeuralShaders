@@ -325,6 +325,15 @@ export function withoutBrows(image, { points: x, uv, faces }, parts, face, shade
           for (let k = 0; k < 3; k++) a.c[4 * (i + a.w * j) + k] = look(small, i / 2 - 0.25, j / 2 - 0.25, k);
         }
   }
+  // Is a brow painted there at all? Then the picture is darker there than the skin around it. If not, it stays as it is.
+  let [seen, bare] = [0, 0];
+  for (let i = 0; i < w * h; i++)
+    if (much[i] > 0.9)
+      for (let k = 0; k < 3; k++) {
+        seen += data[4 * i + k];
+        bare += levels[0].c[4 * i + k];
+      }
+  if (seen > 1.02 * bare) return image; // Alex: 0.95 with painted brows, 1.09 without
   // The grain of the skin: what a piece of the forehead has beyond its own even colour.
   const [gw, gh] = [Math.round(W / 24), Math.round(W / 40)],
     gx = Math.round(l + w / 2 - gw / 2),
