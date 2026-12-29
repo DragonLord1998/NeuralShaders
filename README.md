@@ -16,6 +16,7 @@ Everything in this list is tested in Chrome on an Intel laptop. We have not trie
 - [x] Eyes with a clear front, a moist film and the shade of the lids, lips, nails, and lashes as fine lines
 - [x] Eyelids that blink, close and go along with the eyes, also for faces that have none that move
 - [x] Hair that moves on the graphics card: it swings, lies on head, neck and shoulders, blows in the wind, hangs in strands when wet, and comes to rest
+- [x] Maps of height, roughness and shine, so that Alex has pores, creases and oily places of its own
 - [x] The colour picture of a character, which still flushes, pales and changes its tone as skin does
 - [x] Sweat from a faint shine to beads on brow, nose, upper lip, neck and chest, wet skin and wet hair
 - [x] Water that runs down where it runs, stays in beads where it only clings, and drips off fingertips, elbows and chin
@@ -23,7 +24,7 @@ Everything in this list is tested in Chrome on an Intel laptop. We have not trie
 - [x] A small network that learned how light spreads in skin from a slow, exact calculation
 - [x] Fabric, dry and wet
 
-**Where it stands (29 December 2026):** works, online: skin, eyes, lips, nails, hair, sweat, wetness and fabric in WebGPU, now with prints, and with skin instead of the suit under clothes. Being tried: rounder outlines from near. What is done, in progress and next: [Roadmap.md](Roadmap.md).
+**Where it stands (29 December 2026):** works, online: skin, eyes, lips, nails, hair, sweat, wetness and fabric in WebGPU, now with prints, with bumps, roughness and shine of Alex's own skin, and with skin instead of the suit under clothes. Being tried: rounder outlines from near. What is done, in progress and next: [Roadmap.md](Roadmap.md).
 
 ## Planned
 
@@ -48,7 +49,7 @@ cd NeuralShaders
 npm start            # or: python3 -m http.server 8080 --directory ..
 ```
 
-Open <http://localhost:8080/NeuralShaders/> in a browser with WebGPU. Drag to turn, pinch or scroll to come closer, tap to press the skin. If [NeuralCharacterEngine](https://github.com/DragonLord1998/NeuralCharacterEngine) lies next to this folder, its free characters Alex and Sam are there too: they look at you, blink, turn, nod and bend down, so that the hair has something to do. Any other `.glb` character can be dropped onto the page.
+Open <http://localhost:8080/NeuralShaders/> in a browser with WebGPU. Drag to turn, pinch or scroll to come closer, tap to press the skin. "Skin" under "Look at" goes close to Alex's face, and the switch "Bumps, roughness and shine" shows it with and without its maps. If [NeuralCharacterEngine](https://github.com/DragonLord1998/NeuralCharacterEngine) lies next to this folder, its free characters Alex and Sam are there too: they look at you, blink, turn, nod and bend down, so that the hair has something to do. Any other `.glb` character can be dropped onto the page.
 
 **A stage for your own demo.** `show/show.js` makes a page with somebody on a floor with a line every metre, light and shadow, a panel for phone, tablet and mouse, and fingers that turn the picture. The demos of [NeuralMotion](https://github.com/DragonLord1998/NeuralMotion/blob/main/demo/main.js) and [NeuralBody](https://github.com/DragonLord1998/NeuralBody/blob/main/demo/main.js) are built on it, and `show/visit.mjs` opens such a page in a real browser and checks it:
 
@@ -70,7 +71,7 @@ The page also needs `show/show.css`.
 ```js
 import { createCharacter, loadCharacter } from './src/index.js';
 
-const mesh = await loadCharacter('alex.glb', { shape: 'shapes/alex.shape' }); // the second is not needed, but spares one or two seconds
+const mesh = await loadCharacter('alex.glb', { shape: 'shapes/alex.shape', maps: 'maps/alex.jpg' }); // shape spares one or two seconds, maps give it skin of its own; neither is needed
 const character = await createCharacter(device, { format, depth: 'depth24plus', samples: 4 }, mesh);
 character.look({ tone: 0.6, oil: 0.4, iris: '#5b7f8c', hair: '#8a3f1f' }); // tone and hair: null, and they are as the character came
 character.look({ bare: 1 });                     // somebody wears clothes: the suit gives way to skin, all but what always stays covered, see below
@@ -112,7 +113,24 @@ It and `createHair` offer the same `prepare`, `draw` and `destroy`. `frame = { t
 - `pose` wants the bones in the order of the file. If they come in another one, `character.order(names)` says once in which.
 - Parts of a mesh are skin, eyes, lashes or fabric by their names (`skin`, `eyes`, `lashes`, anything else), or by `options.kinds = { name: 'skin' }`. Lashes must be thin pieces, one for each; a card with painted lashes counts as fabric. They let through what is behind them, so draw the room before the character.
 - A colour picture in the file is used by itself. `character.tone` is the tone that was read from it: with that tone, and blood at 0, the picture shows as it is. `character.hairColour` is the colour that its hair came with, `'#rrggbb'`.
+- `mesh.maps` holds [maps of its skin](#maps-of-the-skin), if there are any. `character.look({ maps: 0 })` takes them away, 1 is all of them.
 - `mesh.marks` says where lips, nails and always moist places are. A file can carry them as a vertex attribute `_MARKS`: four bytes for each point, normalised, for lip, nail, moist (rims of the lids, inside of the mouth), and how far up the nail. On a suit the fourth says where it may [give way](#a-suit-under-clothes). For bodies made with MakeHuman, `makeHumanMarks(mesh)` finds the lips; if the file says that it was made with it, that happens by itself.
+
+#### Maps of the skin
+
+One picture, laid on by the uv of the character, holds three maps. `loadCharacter(url, { maps: url })` and `readCharacter(bytes, { maps: bytes })` take it; if it cannot be loaded or read, the character comes without. It works on top of the pores that are made from numbers.
+
+| Colour | What it is | Ordinary skin |
+| --- | --- | --- |
+| red | height: pores, creases, fine hairs. One step of 255 is 2.16 micrometres | 128, the skin itself |
+| green | roughness. `oil` still counts, this multiplies it | 149; half of that is half as rough |
+| blue | shine: how much of a lamp the surface throws back, apart from how rough it is | 128; 0 is none, 255 twice as much |
+
+From afar bumps become too fine to be seen. What they would scatter is added to the roughness, so that skin does not begin to glitter or turn to plastic.
+
+`maps/alex.jpg` is made by `python tools/skin_maps.py`. Height and roughness are the ones that the character creator of NeuralCharacterEngine has used all along; only the painted eyebrows are taken out, because they had become grooves. **The shine map is made, not scanned:** how the parts of the face differ follows measured skin oil (nose most, then forehead, chin and cheeks), pores and creases shine less, and the oil lies in patches that differ from side to side. How strongly oil turns into shine was set by eye.
+
+The file has 1.4 MB. On the graphics card the maps take about 50 MB, most of it for the height at 4096 x 2048. Without maps the shader is the one it was before.
 
 #### A suit under clothes
 
@@ -195,6 +213,7 @@ Hair was combed as it is in the file, and that is how it comes to rest. Four sec
 | `moisture.wgsl.js` | beads, running drops, film of water, goosebumps |
 | `water_table.js` | `waterTable(device)` lays beads and chance down in a small table; `moistureLooked` is `moisture.wgsl.js` with both read from there, which is much quicker |
 | `ovals.js` | the larger parts of a body as stretched balls that move with the bones; `freeWay` tells how freely light passes them |
+| `skin_maps.js` | height, roughness and shine from a picture: `mapsAt`; `skinMapTextures(device, picture)` lays them down |
 | `relief.js` | the grooves of muscles that pull: `leaning` turns the normal, `reliefTexture(device, { size, data })` lays their picture down |
 | `prints.js` | patterns for fabric, as small pictures made from numbers |
 | `bare.js` | the colour of the skin where a suit gives way: `skinUnder` |
@@ -222,6 +241,8 @@ let colour = skinAround(ready) + skinLit(ready, Light(toLamp, lampColour, shown)
 | `relief`, `tense` | `{ size, data, mirrored }`; 0 to 1 and more, or `null` | muscles that pull show under skin and tight cloth. `relief`, given once, is a square picture laid on by uv: four bytes a point, of which three say which way the skin leans along the axes of the file, 127 a slope of a half; `mirrored`: it holds one side of the body for both. `tense` is how much of it shows, and may come for every picture. Only light changes, not the outline |
 | `cold` | 0 to 1 | goosebumps, and less blood |
 | `curve`, `thick`, `open` | per metre, metres, 0 to 1 | how round the skin is, how much flesh lies behind it, how much of the room it sees |
+| `rise`, `lost` | metres, 0 and more | from a map of height: how much the skin rises to the next pixel, to the right and down; slopes too fine to be seen, squared. `mapsAt` gives them |
+| `rough`, `shine` | 0 to 2 | from maps: 1 is ordinary skin |
 | `clear` | 0 to 1 | how much of what it mirrors is the room; the rest is other skin that stands in the way |
 
 No maps are needed: pores, lines and blotches come from a small tile that is made from numbers when the page starts, drops and goosebumps are worked out in the shader. A picture in the file is used if there is one. A colour map of your own on top of it, for freckles or make-up, goes into `options.tint` of `createCharacter`, or into `tint` of the surface.
@@ -271,6 +292,7 @@ This opens a real Chrome without a window; to use one that is installed already:
 - water runs only at the points where it is said to run, stands still in beads where it clings, and falls in drops from the places that are named; a little sweat is a faint shine, and beads come on the brow before the cheeks; beads from the table cover as much skin as worked out ones, and from afar, where none is drawn, skin stays as bright
 - wet cloth is darker and fuller in colour, with a broad, soft shine that its threads break up near by; small bright drops stand only on cloth that holds no more water
 - the relief of muscles leans skin and cloth to the right side, the other way on the other half of the body, and evens out from afar; where the body turns away from the lamp its slopes get no light either, so the edge of the shade stays soft; without one, and when no muscle pulls, the picture is the same to the last bit
+- maps of ordinary skin change nothing; smooth places in a map shine more, others less or more as it says, and its height shows as relief
 - a suit gives way only where its file allows it, to the last bit, wet or dry and at every setting; there it looks as if there had never been a suit; switched off, the picture is the same to the last bit and nothing is made for it
 - values for single points, bones, offsets and a colour map do what they should; skin and cloth, drawn into one open pass, throw shadows on each other
 - lids cover the eyes of Alex, Sam and a face of numbers when they are closed, leave an open face as it was, and go along when the eyes look up or down; blinks and sleep take the time they should; a ray meets the closed lid in front of the eye; bones may come in another order
@@ -313,6 +335,8 @@ Dry hair near by is lit at the points of its strands only, and the picture reads
 - Dents move the skin, but do not change how light falls on it.
 - Lashes throw no shadow. Lids move, but cheeks and brows do not go along.
 - How much hair shades the skin under it is worked out for hair as it was combed; when it swings aside, its real shadow goes along, but not this softer one.
+- Alex's maps are mirrored: colour, height and roughness are the same on both sides of the face. Only the shine differs.
+- What the maps of the skin cost was not timed on a real graphics card yet.
 - Freckles, moles, scars, beards and make-up are left to a colour map of your own.
 
 ## Sources
@@ -325,6 +349,7 @@ Numbers and formulas were taken from these publications; no code or data files w
 - Hair pigment: E. d'Eon and others, An energy-conserving hair reflectance model, 2011; its bands: S. Marschner and others, 2003, in the cheap forms of B. Karis, 2016
 - How much a shiny surface throws back in all: B. Karis' fit, Physically based shading on mobile, 2014; checked here against an exact sum
 - Darker when wet: J. Lekner, M. Dorf, Why some things are darker when wet, Applied Optics 27, 1988
+- Shine of the parts of a face: skin oil on 460 adults, [PMC10483949](https://pmc.ncbi.nlm.nih.gov/articles/PMC10483949/); T. Weyrich and others, [Analysis of human faces using a measurement-based skin reflectance model](https://www.merl.com/publications/docs/TR2006-071.pdf), 2006
 - Compared with: E. Penner's pre-integrated skin shading, 2011
 
 ## The Neural series
@@ -348,7 +373,7 @@ The demo uses the two free characters of the series. Their files lie in [NeuralC
 - **Alex**: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), please credit DragonLord1998. The head is a changed version of the head of [GNM](https://github.com/google/GNM) by Google, which is under the Apache License 2.0; whoever passes Alex on has to name that too.
 - **Sam**: CC0, made from the body data of [MakeHuman](https://github.com/makehumancommunity/makehuman).
 
-`shapes/` holds what was worked out from the two, how round, thick and open their skin is, under the same licences. No other character data belongs in this repo; all other shapes here are made from numbers.
+`shapes/` holds what was worked out from the two, how round, thick and open their skin is, under the same licences, and `maps/alex.jpg` the maps of Alex's skin, a changed version of those in NeuralCharacterEngine (CC BY 4.0, DragonLord1998; made with the help of an image generator). No other character data belongs in this repo; all other shapes here are made from numbers.
 
 ## Licence
 

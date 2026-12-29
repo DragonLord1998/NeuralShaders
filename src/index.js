@@ -7,6 +7,7 @@ export { lightSpreadLooked, spreadTable } from './spread_table.js';
 export { moisture } from './moisture.wgsl.js';
 export { moistureLooked, waterTable } from './water_table.js';
 export { skin } from './skin.wgsl.js';
+export { skinMaps, skinMapTextures } from './skin_maps.js';
 export { eye } from './eye.wgsl.js';
 export { hair, ribbons } from './hair.wgsl.js';
 export { hairMoves } from './hair_moves.wgsl.js';
