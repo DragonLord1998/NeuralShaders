@@ -143,7 +143,8 @@ check(left.length > 400 && right.length > 400, `eyebrows of ${left.length} and $
   check(dark.length > 50 && dark.every((at) => clean.data[4 * at] > 150), `painted brows are gone (${dark.length} dark places)`);
   check(changed < 0.04 * W * W, `and the rest of the picture stays as it is: ${((100 * changed) / W / W).toFixed(1)} % of it changed`);
   // A picture whose brows were left out by its maker has light skin there: nothing to take away.
-  for (const at of dark) paint.fill(255, 4 * at, 4 * at + 3);
+  for (let i = 0; i < 4 * W * W; i++) if (clean.data[i] !== paint[i]) clean.data[i] = 1;
+  for (let i = 0; i < 4 * W * W; i++) paint[i] = clean.data[i] === 1 ? 250 : 200;
   const own = { width: W, height: W, data: paint };
   check(withoutBrows(own, mesh, skin, face) === own, 'a skin without painted brows is left alone');
 }
