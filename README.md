@@ -132,7 +132,7 @@ Denim has a grain of its own: indigo threads that are not equally dark, white on
 ```js
 const fabric = await createTailored(device, options, { base: { points: clothes.round, faces, parts, drawn, wet }, garments, swatch });
 fabric.move(encoder);                            // after the clothes have moved and before anything is drawn
-fabric.opened(true);                             // a zip is open: what lay hidden under it may show
+fabric.opened(true);                             // a zip is open: what lay hidden under it may show, and nothing is drawn across the gap
 fabric.look(0, { colour: '#1b2c55' });           // dyes a garment; null: as it was made
 ```
 

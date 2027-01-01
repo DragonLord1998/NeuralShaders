@@ -6,7 +6,7 @@
 //
 // base: the simulated clothes, as createFabric takes them. garments: the fine ones as they lie on the same body at rest, each
 //   { part, loose: whether it is a length of cloth with its own pleats, pleated: whether its folds were pressed in, style: { mat, dye, thread, trim, bright, scale, alpha, gloss }, relief: ImageBitmap, size: its width in mm,
-//     pieces: [{ mat, atlas, points, normals, uv (mm), faces, hidden(i), inside(i), over(i): from 0 to 1, how far it is tucked in, and whether it has to lie over what is tucked into it }], small: [{ kind, colour, radius (m), points, ways, normals, hidden, over }] }
+//     pieces: [{ mat, atlas, points, normals, uv (mm), faces, hidden(i), always(i): hidden also when something is open, inside(i), over(i): from 0 to 1, how far it is tucked in, and whether it has to lie over what is tucked into it }], small: [{ kind, colour, radius (m), points, ways, normals, hidden, over }] }
 // swatch(name): -> { colour, normal, orm: ImageBitmap, w, h: mm, grey, zari, mean }, called once for each fabric.
 // keep: [[from, to]] points of the base whose faces are drawn as they are, such as the slider of a zip.
 //
@@ -189,6 +189,26 @@ export async function createTailored(device, options, { base, garments, swatch, 
     const [{ holds }, ...others] = await bindApart(simulated, own(simulated, from, to, [low, high]), [[{ ...whole, faces: Uint32Array.from(whole.faces) }, g.loose ? 'loose' : g.pleated ? 'pleated' : 'sheet'], ...[...rest, ...g.small].map((p) => [bare(p)])]);
     return { sheets, rest, firsts, wholeHeld: holds, others: new Map([...rest, ...g.small].map((p, i) => [p, others[i]])) };
   }));
+  // Whether two triangles of the simulated fabric, given by their points, lie on different sides of an opening: then nothing is drawn from one to the other once it
+  // is open. Only looked at beside an open edge, where the way round is longer than two triangles
+  const beside = new Map(),
+    rim = new Uint8Array(n);
+  {
+    const edges = new Map();
+    for (let f = 0; f < baseFaces.length; f += 3)
+      for (let k = 0; k < 3; k++) {
+        const [a, b] = [baseFaces[f + k], baseFaces[f + ((k + 1) % 3)]];
+        for (const [p, q] of [[a, b], [b, a]]) (beside.get(p) || beside.set(p, new Set([p])).get(p)).add(q);
+        const key = Math.min(a, b) * n + Math.max(a, b);
+        edges.set(key, (edges.get(key) || 0) + 1);
+      }
+    for (const [key, many] of edges) if (many === 1) rim[Math.floor(key / n)] = rim[key % n] = 1;
+  }
+  const apart = (a, b) => {
+    if (!a.some((i) => rim[i]) && !b.some((i) => rim[i])) return false;
+    for (const i of a) for (const j of beside.get(i)) for (const k of b) if (j === k || beside.get(j).has(k)) return false;
+    return true;
+  };
   garments.forEach((g, number) => {
     const { sheets, rest, firsts, wholeHeld, others } = bound[number];
     if (g.loose)
@@ -203,8 +223,14 @@ export async function createTailored(device, options, { base, garments, swatch, 
       const first = hold(rows);
       papers.push(p.uv);
       paperAt += p.uv.length / 2;
-      const seen = p.hidden ? p.faces.filter((_, k) => { const f = k - (k % 3); return !(p.hidden(p.faces[f]) && p.hidden(p.faces[f + 1]) && p.hidden(p.faces[f + 2])); }) : p.faces;
-      draws.push({ garment: number, mat: p.mat, atlas: p.atlas, first, seen: addFaces(Uint32Array.from(seen)), all: p.hidden ? addFaces(Uint32Array.from(p.faces)) : null });
+      const shown = (is) => Uint32Array.from(p.faces.filter((_, k) => { const f = k - (k % 3); return !is(p.faces[f], p.faces[f + 1], p.faces[f + 2]); })),
+        gone = (i) => p.hidden?.(i),
+        stays = (i) => gone(i) && p.always?.(i),
+        ids = new Uint32Array(rows.buffer, rows.byteOffset, rows.length),
+        torn = (...abc) => abc.some((i, k) => apart(ids.subarray(16 * i, 16 * i + 3), ids.subarray(16 * abc[(k + 1) % 3], 16 * abc[(k + 1) % 3] + 3)));
+      const seen = shown((a, b, c) => gone(a) && gone(b) && gone(c)),
+        open = shown((a, b, c) => (stays(a) && stays(b) && stays(c)) || torn(a, b, c));
+      draws.push({ garment: number, mat: p.mat, atlas: p.atlas, first, seen: addFaces(seen), all: addFaces(open) });
     }
   });
   for (const [low, high] of keep) {
@@ -233,7 +259,8 @@ export async function createTailored(device, options, { base, garments, swatch, 
     for (const s of g.small) {
       const { holds: at, ways } = bound[number].others.get(s);
       // those that another garment hides come last
-      const order = Array.from({ length: s.points.length / 3 }, (_, i) => i).sort((a, b) => (s.hidden?.(a) || 0) - (s.hidden?.(b) || 0)),
+      const last = (i) => (s.hidden?.(i) ? (s.always?.(i) ? 2 : 1) : 0);
+      const order = Array.from({ length: s.points.length / 3 }, (_, i) => i).sort((a, b) => last(a) - last(b)),
         rows = new Float32Array(32 * order.length);
       order.forEach((i, k) => {
         rows.set(at.subarray(16 * i, 16 * i + 16), 32 * k);
@@ -241,7 +268,7 @@ export async function createTailored(device, options, { base, garments, swatch, 
         rows.set(ways.subarray(16 * i, 16 * i + 16), 32 * k + 16);
       });
       const first = hold(rows);
-      draws.push({ garment: number, small: s.kind, colour: s.colour, radius: s.radius, first, count: order.length, shown: order.filter((i) => !s.hidden?.(i)).length });
+      draws.push({ garment: number, small: s.kind, colour: s.colour, radius: s.radius, first, count: order.filter((i) => last(i) < 2).length, shown: order.filter((i) => !last(i)).length });
     }
   }
   const binds = new Float32Array(16 * many);
