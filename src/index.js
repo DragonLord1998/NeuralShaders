@@ -18,6 +18,7 @@ export { loadCharacter, readCharacter } from './glb.js';
 export { PEOPLE, filesOf, readPerson } from './people.js';
 export { makeHumanMarks } from './makehuman.js';
 export { shapeFile } from './shape_file.js';
+export { rooted, rootsFile, rootsIn } from './roots.js';
 export { createCharacter } from './character.js';
 export { createFabric } from './fabric.js';
 export { createHair, growLock } from './hair.js';
