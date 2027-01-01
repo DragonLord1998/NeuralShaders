@@ -13,6 +13,8 @@ export const PEOPLE = {
     maps: beside('maps/alex.jpg'),
     pictures: { skin: beside('maps/alex_colour.jpg') },
     fine: { url: beside('maps/alex_face.jpg'), at: [0.609375, 0.2099609375, 0.28125, 0.45703125] }, // see tools/alex_face.py
+    tone: 0.195, // of the skin in that picture
+    roots: beside('shapes/alex.roots'), // see tools/roots.mjs
     hair: '#2e1d14', // the file says nearly black; brown goes with the eyebrows
   },
   sam: { file: beside(`${ENGINE}sam.glb`), shape: beside('shapes/sam.shape') },
@@ -23,12 +25,12 @@ export const PEOPLE = {
    Gives { file, given }: the bytes of the .glb, and what readCharacter(file, given) wants besides */
 export async function filesOf(name, get) {
   if (!Object.hasOwn(PEOPLE, name)) throw Error(`nobody is called ${name}`);
-  const { file, shape, maps, pictures = {}, fine, hair } = PEOPLE[name],
+  const { file, shape, maps, pictures = {}, fine, roots, hair, tone } = PEOPLE[name],
     some = async (address) => {
       const data = address && (await Promise.resolve(get(address)).catch(() => null));
       return data ? whole(data) : null;
     },
-    [body, form, drawn, near, ...others] = await Promise.all([get(file), some(shape), some(maps), some(fine?.url), ...Object.values(pictures).map(some)]);
+    [body, form, drawn, near, grown, ...others] = await Promise.all([get(file), some(shape), some(maps), some(fine?.url), some(roots), ...Object.values(pictures).map(some)]);
   if (!body) throw Error(`${file.split('/').pop()} could not be loaded. It lies in NeuralCharacterEngine, which has to stand beside this folder.`);
   return {
     file: whole(body),
@@ -38,6 +40,8 @@ export async function filesOf(name, get) {
       fine: near && { bytes: near, at: fine.at },
       pictures: Object.fromEntries(Object.keys(pictures).flatMap((part, i) => (others[i] ? [[part, others[i]]] : []))),
       hair,
+      roots: grown,
+      tone,
     },
   };
 }

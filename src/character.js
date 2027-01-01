@@ -20,6 +20,7 @@ import { Blink, leanOf, lidsOf, underLids } from './lids.js';
 import { placesOf, pointsOf, rayComesNear } from './touch.js';
 import { browsOf, withoutBrows } from './brows.js';
 import { groom } from './groom.js';
+import { rooted } from './roots.js';
 import { fullerLips, lighterLips } from './lips.js';
 import { creaseToFold, withoutShade } from './nose.js';
 import { createHair } from './hair.js';
@@ -216,6 +217,13 @@ function faceOf(eyeballs) {
   return { at: l.map((v, a) => (v + r[a]) / 2), apart: Math.hypot(...l.map((v, a) => v - r[a])) };
 }
 
+// The hair of a file as it is drawn: more strands and, if it is known where each should grow, every one from a root of its own, with fine ones at the hairline.
+function fuller(hair, asked) {
+  const set = { times: PHONE ? 2 : 3, ...asked },
+    even = hair.roots && set.roots !== false;
+  return even ? rooted(groom(hair, { ...set, baby: 0 }), hair.roots) : groom(hair, set);
+}
+
 // How densely hair grows around a point of the skin: 0 to 1.
 function growthOf({ count, points, at }) {
   const cell = 0.008,
@@ -332,13 +340,15 @@ const LOOK = {
      colours {name: [r, g, b]} and pictures {name: { bytes, type } or an image or a GPUTexture}, laid on by uv. A picture of skin shows as it is at rest; blood,
        cold, water and another tone change it as they change skin.
      shape (n x 4: roundness per metre, thickness in metres, openness, 0), else it is worked out here
+     tone (0 to 1): how dark the skin in its picture is, else it is read from the picture
      marks (n x 4: lip, nail, always moist, how far up the nail; on fabric only the fourth counts: where the suit may give way to skin, see bare.js)
      hair, as createHair wants it: then the character makes it, moves it and draws it. character.hair is what createHair gives; options.hair = false: none.
    options.kinds: {name: 'skin' | 'eyes' | 'fabric' | 'lashes'} where the name does not tell.
    options.tint: a map for freckles, make-up and the like, on top of everything: an image, or a GPUTexture of your own. It is multiplied with the colour of the
      skin; middle grey in light (188 of 255 in an image) changes nothing.
    options.groom: how the hair of the file is made fuller, see groom.js: { times, lock, wave, stray, uneven, baby }; false: as it is in the file. Without it there
-     are three strands for each one of the file, two where a finger is the pointer, as phones are slower.
+     are three strands for each one of the file, two where a finger is the pointer, as phones are slower. roots: false in it lets hair spring from the spots it has
+     in the file, even if mesh.hair.roots, see roots.js, knows better.
    options.nose = false: leaves the crease beside the nose where, and as dark as, the picture of the skin has it, see nose.js.
    options.lips = false: leaves lips as thin and as dark as the file has them, see lips.js.
    options.brows = false: leaves out the eyebrows that a face with two eyes is given, see brows.js, and leaves those that are painted on it.
@@ -450,6 +460,7 @@ export async function createCharacter(device, options, given) {
   // It lies on skin and clothes, and it shades the skin under it.
   const hair = options.hair === false ? null : mesh.hair,
     thickness = hair && thicknessOf(hair, 0.00015),
+    grown = hair?.guides && options.groom !== false ? fuller(hair, options.groom) : hair,
     scalp = [];
   const through = hair ? thickness.around(home, homeNormals, 0.05, 0.4) : new Float32Array(n).fill(1);
   const begins = (role) => {
@@ -460,7 +471,7 @@ export async function createCharacter(device, options, given) {
   if (hair) {
     bonesUsed = Math.max(bonesUsed, (hair.bone || 0) + 1);
     for (let i = 0; i < n; i++) if (thickness(home.subarray(3 * i, 3 * i + 3), homeNormals.subarray(3 * i, 3 * i + 3), 0.05) > 1) scalp.push(i);
-    const grows = growthOf(hair);
+    const grows = growthOf(grown);
     for (const p of parts)
       if (p.kind === 'skin') for (const i of new Set(faces.subarray(p.from, p.from + p.count))) shape[4 * i + 3] = grows(home, i);
   }
@@ -561,7 +572,7 @@ export async function createCharacter(device, options, given) {
   if (readable.length) {
     // one tone for all pictures, so that face and body stay as they were painted
     const means = readable.map((p) => meanColour(p.picture.image, { points: home, uv, faces }, marks, [p]));
-    look.tone = toneOf([0, 1, 2].map((k) => means.reduce((sum, m) => sum + m[k] / means.length, 0)));
+    look.tone = mesh.tone ?? toneOf([0, 1, 2].map((k) => means.reduce((sum, m) => sum + m[k] / means.length, 0)));
   }
   // Three rows of four for each bone, as the file counts them, those of the lids at the end.
   const skeleton = new Float32Array(12 * Math.max(bonesUsed, mesh.joints?.length || 0)),
@@ -797,7 +808,7 @@ export async function createCharacter(device, options, given) {
       stops.bones = Uint32Array.from(stops.like.flatMap((i) => Array.from(hang.subarray(8 * i, 8 * i + 4))));
       stops.weights = Float32Array.from(stops.like.flatMap((i) => Array.from(hang.subarray(8 * i + 4, 8 * i + 8), (w) => w / 65535)));
     }
-    strands = await createHair(device, { ...options, stage }, { thickness, face, ...(hair.guides && options.groom !== false ? groom(hair, { times: PHONE ? 2 : 3, ...options.groom }) : hair), stops, bones: buffers.bones });
+    strands = await createHair(device, { ...options, stage }, { thickness, face, ...grown, stops, bones: buffers.bones });
   }
 
   let pressed = { buffer: buffers.dents }, // where the dents are read from

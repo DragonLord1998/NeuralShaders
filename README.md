@@ -16,7 +16,8 @@ Everything in this list is tested in Chrome on an Intel laptop. We have not trie
 - [x] Eyes with a clear front, a moist film and the shade of the lids, fine vessels and red flesh in the corners, lips, nails, and lashes as fine lines of uneven length
 - [x] Eyelids that blink, close and go along with the eyes, also for faces that have none that move
 - [x] The shape file of Alex belongs to the fuller legs of 1 January 2027
-- [x] Hair as it grows: three fine strands for each one in the file, 42,700 for Alex, which gather in locks, wave a little, end unevenly and stand off here and there; no two hold quite the same pigment
+- [x] Hair as it grows: three fine strands for each one in the file, 46,100 for Alex, which gather in locks, wave a little, end unevenly and stand off here and there; no two hold quite the same pigment
+- [x] Alex's hair grows from a root of its own for every strand, not from 900 spots as on a doll: no black gaps, skin in the parting, and a hairline of short fine hairs instead of a painted one
 - [x] Eyebrows as hairs, some 900 on each side, rooted in the skin, and one side is not the mirror of the other; painted ones are taken off the skin
 - [x] Moles, freckles, broken vessels, spots and their marks, a scar, clogged pores and red patches on the face, with colour, height and roughness together, and not the same on both sides
 - [x] The crease beside the nose lies in the fold of the face, not as a red ring on the cheek
@@ -54,7 +55,7 @@ cd NeuralShaders
 npm start            # or: python3 -m http.server 8080 --directory ..
 ```
 
-Open <http://localhost:8080/NeuralShaders/> in a browser with WebGPU. Drag to turn, pinch or scroll to come closer, tap to press the skin. "Skin" under "Look at" goes close to Alex's face, and the switch "Bumps, roughness and shine" shows it with and without its maps; under "Skin of Alex" the new skin can be compared with the one before. If [NeuralCharacterEngine](https://github.com/DragonLord1998/NeuralCharacterEngine) lies next to this folder, its free characters Alex and Sam are there too: they look at you, blink, turn, nod and bend down, so that the hair has something to do. Any other `.glb` character can be dropped onto the page.
+Open <http://localhost:8080/NeuralShaders/> in a browser with WebGPU. Drag to turn, pinch or scroll to come closer, tap to press the skin. "Skin" under "Look at" goes close to Alex's face, and the switch "Bumps, roughness and shine" shows it with and without its maps; under "Skin of Alex" the new skin can be compared with the one before, and under "Hair of Alex" the new roots with the old ones. If [NeuralCharacterEngine](https://github.com/DragonLord1998/NeuralCharacterEngine) lies next to this folder, its free characters Alex and Sam are there too: they look at you, blink, turn, nod and bend down, so that the hair has something to do. Any other `.glb` character can be dropped onto the page.
 
 **The same people everywhere.** `src/people.js` says who there is and what each of them is made of: the `.glb`, the shape, the maps, the picture of the skin, the finer face and the colour of the hair. This demo, `show/show.js` (and with it the demos of NeuralBody and NeuralMotion), [NeuralStudio](https://github.com/DragonLord1998/NeuralStudio) the designer of [NeuralCloth](https://github.com/DragonLord1998/NeuralCloth) and the character creator of [NeuralCharacterEngine](https://github.com/DragonLord1998/NeuralCharacterEngine) all take them from there while they run, so a change in that file, or in how `createCharacter` draws, is seen in all of them at once. No page should name these files itself. Pictures that were saved, such as those of the outfits in NeuralCloth, have to be made anew.
 
@@ -85,7 +86,7 @@ The page also needs `show/show.css`.
 ```js
 import { createCharacter, loadCharacter } from './src/index.js';
 
-const mesh = await loadCharacter('alex.glb', { hair: '#2e1d14', shape: 'shapes/alex.shape', maps: 'maps/alex.jpg', pictures: { skin: 'maps/alex_colour.jpg' }, fine: { url: 'maps/alex_face.jpg', at: [0.609375, 0.2099609375, 0.28125, 0.45703125] } }); // shape spares one or two seconds, maps give it skin of its own, pictures another colour than the file has, fine smaller dots on the front of the face, hair another colour of hair; none is needed. For Alex and Sam `PEOPLE` has all of it, see above
+const mesh = await loadCharacter('alex.glb', { hair: '#2e1d14', shape: 'shapes/alex.shape', maps: 'maps/alex.jpg', pictures: { skin: 'maps/alex_colour.jpg' }, fine: { url: 'maps/alex_face.jpg', at: [0.609375, 0.2099609375, 0.28125, 0.45703125] } }); // shape spares one or two seconds, maps give it skin of its own, pictures another colour than the file has, fine smaller dots on the front of the face, hair another colour of hair, roots a root for every hair; none is needed. For Alex and Sam `PEOPLE` has all of it, see above
 const character = await createCharacter(device, { format, depth: 'depth24plus', samples: 4 }, mesh);
 character.look({ tone: 0.6, oil: 0.4, iris: '#5b7f8c', hair: '#8a3f1f' }); // tone and hair: null, and they are as the character came
 character.look({ bare: 1 });                     // somebody wears clothes: the suit gives way to skin, all but what always stays covered, see below
@@ -156,7 +157,7 @@ Alex has these, all made by `python tools/alex_maps.py`:
 
 | File | Size | What it is |
 | --- | --- | --- |
-| `maps/alex_colour.jpg` | 4096 x 2048 | colour, without painted brows, as they are hairs now; a picture without them is left as it is at load |
+| `maps/alex_colour.jpg` | 4096 x 2048 | colour, without painted brows, as they are hairs now, and with skin on the scalp; a picture without them is left as it is at load |
 | `maps/alex.jpg` | 4096 x 2048 | height, roughness and shine |
 | `maps/alex_face.jpg` | 4096 x 3328 | the front of the face, from the hairline to the chin: one dot is 0.05 mm |
 | `maps/4k/alex_face.jpg` | 8192 x 6656 | the same as four tiles of 4096 x 3328 in one picture: 0.03 mm |
@@ -264,6 +265,17 @@ node tools/shapes.mjs one.glb one.shape   # for a character of your own
 
 `loadCharacter(url, { shape: url })` loads both files at once, and asks a server that is busy or silent up to three times more, after 0.5, 1.5 and 4 seconds; `readCharacter(bytes, { shape: bytes })` does the same with what you have already. The shape file holds a sum of the `.glb` it was made from. If it belongs to another one, or is missing, the browser's console says so and the shape is worked out in the page. `npm test` makes the files of the example characters anew and compares them.
 
+#### Roots
+
+In the file of Alex some 14,000 strands spring from about 900 spots, a third of them from four small ones at the nape, and the hairline is painted. `shapes/alex.roots` (402 kB) says for each of the 42,000 strands that are drawn where on the scalp it grows, and adds 4,100 fine ones: short ones at the hairline, and some of every length elsewhere, as hair that fell out grows again. Strands keep to their side of the parting, and come back to where they were combed within 9 cm, so the style stays, and the guides move them as before. On phones it is 28,000 strands and the same fine ones.
+
+```sh
+npm run roots                 # shapes/alex.roots, about a minute; needs playwright, which unpacks the picture of the skin
+python3 tools/alex_scalp.py   # skin instead of black paint on the scalp in maps/alex_colour.jpg, after that picture was made anew
+```
+
+`loadCharacter(url, { roots: url })` and `readCharacter(bytes, { roots: bytes })` take it; if it belongs to another `.glb`, or is missing, hair grows from the spots in the file, and so it does with `groom: { roots: false }`. The idea to place roots evenly over the scalp, and to let a hair at the edge grow for a shorter time, comes from looking at "The equation of hair", a page whose author is not named on it; no code was taken from it. Not good yet: the parting is a little wide at one place behind the forehead.
+
 #### Hair
 
 A file can carry hair in `extras.neural_character.hair`; `loadCharacter` reads it into `mesh.hair`, and `createCharacter` makes it, moves it with `pose`, draws it and lets it throw shadows. `character.hair` is the part itself, for `character.hair.look({ colour: '#3a2a1c', stiffness: 0.5 })`. Hair made by yourself goes into `mesh.hair` in the same form:
@@ -279,7 +291,7 @@ If the character has two eyes, hair keeps beside the face: a fringe that was com
 
 `boxes` are rows of seven numbers as in [NeuralCharacterEngine](https://github.com/DragonLord1998/NeuralCharacterEngine/blob/main/docs/engine.md): x, y, z of the middle, width, height, depth, turn. Give the list once and again when something has moved, not in every picture: a new list wakes the hair.
 
-![Alex's hair in brown locks with loose strands, and one eyebrow from near, hair by hair](docs/hair.jpg)
+![Alex's hair in brown locks with loose strands, and the hairline and parting from near](docs/hair.jpg)
 
 **Fuller hair.** The strands of a file are a few thousand, combed alike, so each is drawn as thick as three. `createCharacter` puts more and finer ones between them, see `groom.js`: `options.groom = { times: 3, lock: 0.6, wave: 0.0055, stray: 0.018, uneven: 0.24, baby: 700 }` are strands for each one of the file, how much they gather in locks (0 to 1), metres that they wave, the share that stands off, how much shorter some are, and how many short ones grow along the hairline. Where a finger is the pointer `times` is 2, as phones are slower. `groom: false` leaves hair as it is in the file. The guides stay the same, so it moves as before. The strands are the same ones every time.
 
@@ -304,6 +316,7 @@ Hair was combed as it is in the file, and that is how it comes to rest. Four sec
 | `prints.js` | patterns for fabric, as small pictures made from numbers |
 | `people.js` | who there is, and what each is made of, for every page: `PEOPLE`, `filesOf`, `readPerson` |
 | `groom.js` | `groom(hair)` makes the hair of a file fuller; no graphics card needed |
+| `roots.js` | a root of its own for every strand, and fine hairs at the hairline: `rooted(groom(hair), roots)`; `rootsIn`, `rootsFile` read and write the file |
 | `brows.js` | eyebrows as hairs, and a picture of skin without painted ones |
 | `flaws.js` | moles, freckles, vessels, spots, a scar and the like, painted on top of any skin |
 | `nose.js` | the painted crease beside the nose brought to the fold of the face, and made weaker |
@@ -474,7 +487,7 @@ The demo uses the two free characters of the series. Their files lie in [NeuralC
 - **Alex**: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), please credit DragonLord1998. The head is a changed version of the head of [GNM](https://github.com/google/GNM) by Google, which is under the Apache License 2.0; whoever passes Alex on has to name that too.
 - **Sam**: CC0, made from the body data of [MakeHuman](https://github.com/makehumancommunity/makehuman).
 
-`shapes/` holds what was worked out from the two, how round, thick and open their skin is, under the same licences, and `maps/` the skin of Alex, made from the one in NeuralCharacterEngine (CC BY 4.0, DragonLord1998) with the help of image generators, the newest with Nano Banana 3. No other character data belongs in this repo; all other shapes here are made from numbers.
+`shapes/` holds what was worked out from the two, how round, thick and open their skin is, and where the hair of Alex grows, under the same licences, and `maps/` the skin of Alex, made from the one in NeuralCharacterEngine (CC BY 4.0, DragonLord1998) with the help of image generators, the newest with Nano Banana 3. No other character data belongs in this repo; all other shapes here are made from numbers.
 
 ## Licence
 

@@ -8,7 +8,7 @@
     "people": "src/people.js"
   },
   "files": {
-    "shapes": ["shapes/alex.shape", "shapes/sam.shape"],
+    "shapes": ["shapes/alex.shape", "shapes/sam.shape", "shapes/alex.roots"],
     "maps": ["maps/alex.jpg", "maps/alex_colour.jpg", "maps/alex_face.jpg"]
   }
 }

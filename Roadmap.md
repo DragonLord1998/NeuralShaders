@@ -8,6 +8,7 @@ This list is brought up to date with every change that finishes something. "Done
 
 - [x] Skin from the lightest to the darkest, with light that travels inside it, pores and redness
 - [x] Eyes, eyelids that blink, lashes, lips and nails
+- [x] A root for every hair of Alex, and short hairs in place of the painted hairline
 - [x] Hair with three times the strands, in locks, with uneven ends, and eyebrows of single hairs that are not each other's mirror
 - [x] Moles, freckles, broken vessels, spots, a scar and uneven redness on the face
 - [x] Vessels and red, wet flesh in the corners of the eyes, the shade that lids throw on the ball, with a slider, wrinkles under the eyes, and lashes of uneven length
@@ -48,7 +49,6 @@ This list is brought up to date with every change that finishes something. "Done
 - [ ] Tests on a real iPad and phone
 - [ ] Sweat and water that cost less, for phones
 - [ ] The time that the fuller hair takes, measured on a real graphics card and a phone
-- [ ] A finer hairline: short hairs in place of the painted ones on the forehead
 - [ ] Nails for Sam, whose file does not mark them
 - [ ] Hair that lies on clothes
 
