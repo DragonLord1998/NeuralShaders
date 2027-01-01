@@ -16,7 +16,7 @@ import { fabric } from './fabric.wgsl.js';
 import { skinTileTexture } from './tile.js';
 import { evenOut, normalMaker, piecesOf, shapeOf } from './mesh.js';
 import { bodyOf, partsOf } from './parts.js';
-import { Blink, lidsOf, underLids } from './lids.js';
+import { Blink, leanOf, lidsOf, underLids } from './lids.js';
 import { placesOf, pointsOf, rayComesNear } from './touch.js';
 import { browsOf, withoutBrows } from './brows.js';
 import { groom } from './groom.js';
@@ -518,6 +518,20 @@ export async function createCharacter(device, options, given) {
   const now = interleave(home, homeNormals, still),
     values = Float32Array.from({ length: 5 * n }, (_, k) => (k % 5 < 4 ? 0 : -1)), // blood, sweat, wet, cold, runs; for each point
     look = { ...LOOK };
+  // The light on the lids: now holds the directions with what their turn adds, straight those without it, for the points it is about
+  const lean = lids && leanOf(lids, { points: home, faces }, hang);
+  let straight = lean && homeNormals.slice(3 * lean.from, 3 * lean.to + 3),
+    downs = lids?.eyes.map(() => 0), // how far the eyes looked down then
+    shaped = false; // does a page shape the body on the card itself? Then what lies there is not ours to write
+  const leaned = () => {
+    const add = lean.lean(closed, downs, offBy ? moved : home);
+    for (let i = lean.from, k = 0; i <= lean.to; i++) for (let a = 0; a < 3; a++, k++) now[6 * i + 3 + a] = straight[k] + add[k];
+  };
+  const lightLids = () => {
+    if (shaped) return;
+    leaned();
+    device.queue.writeBuffer(buffers.at, 24 * lean.from, now, 6 * lean.from, 6 * (lean.to - lean.from + 1));
+  };
   const textures = [await pictureTexture(device, options.tint, 0.5), await pictureTexture(device, null, 1)],
     [tint, white] = textures;
   for (const p of parts) {
@@ -819,6 +833,11 @@ export async function createCharacter(device, options, given) {
       else skeleton.set(cut(matrices, 0, 12 * told));
       lids?.turn(skeleton, closed);
       skinNow = null;
+      const looks = lids?.eyes.map((eye) => lids.down(eye, skeleton));
+      if (looks?.some((v, k) => Math.abs(v - downs[k]) > 0.02)) {
+        downs = looks;
+        lightLids();
+      }
       device.queue.writeBuffer(buffers.bones, 0, skeleton);
       if (follows && lids && follows((i) => fromHead(skeleton, 12 * hang[8 * i], 12 * lids.head)))
         device.queue.writeBuffer(buffers.marks, 16 * eyesAt[0], marks, 4 * eyesAt[0], 4 * (eyesAt[1] - eyesAt[0] + 1));
@@ -862,14 +881,26 @@ export async function createCharacter(device, options, given) {
       offBy = !!by;
       skinNow = null;
       const x = by ? moved : home;
-      device.queue.writeBuffer(buffers.at, 0, interleave(x, by ? normals || remake(x, movedNormals) : homeNormals, now));
+      const ways = by ? normals || remake(x, movedNormals) : homeNormals;
+      interleave(x, ways, now);
+      if (lean) {
+        straight = ways.slice(3 * lean.from, 3 * lean.to + 3);
+        leaned();
+      }
+      device.queue.writeBuffer(buffers.at, 0, now);
       for (const p of parts) if (p.lashes?.follow(x)) device.queue.writeBuffer(p.memory[0], 0, p.lashes.lines);
       strands?.moves?.offset(by);
     },
     // For a page that shapes the body on the card itself, as the character creator does: at holds six numbers for every point, its place and its direction before
     // the bones move it. offset() fills it, and a pass of your own may write over that before prepare(). home: what it held at first; hang: four bones
     // (uint16) and their shares (unorm16) for every point; bones: three rows of four for each, as pose() has them and those of the lids at the end
-    card: { at: buffers.at, hang: buffers.hang, bones: buffers.bones, home: now.slice() },
+    card: {
+      get at() {
+        shaped = true;
+        return buffers.at;
+      },
+      hang: buffers.hang, bones: buffers.bones, home: now.slice(),
+    },
     // How far something presses the skin in, metres, n x 3 as offset, but without another shape for the light: an array, or { buffer, offset, size } on the
     // card, as NeuralCloth gives it. null: none
     dents(given) {
@@ -959,10 +990,11 @@ export async function createCharacter(device, options, given) {
     },
     prepare(encoder, frame) {
       if (strands && strands.shade !== shade) character.look(); // it was dyed
-      const now = lids ? blink.step(frame.dt || 0) : 0;
-      if (now !== closed) {
-        lids.turn(skeleton, (closed = now));
+      const far = lids ? blink.step(frame.dt || 0) : 0;
+      if (far !== closed) {
+        lids.turn(skeleton, (closed = far));
         device.queue.writeBuffer(buffers.bones, 48 * told, skeleton, 12 * told);
+        lightLids();
         device.queue.writeBuffer(buffers.look, 84, new Float32Array([closed]));
         skinNow = null;
       }
