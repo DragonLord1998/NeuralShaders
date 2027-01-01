@@ -15,6 +15,7 @@ Everything in this list is tested in Chrome on an Intel laptop. We have not trie
 - [x] Skin from the lightest to the darkest, coloured by melanin and blood, with light that travels inside it, pores, oil, and redness that comes and goes
 - [x] Eyes with a clear front, a moist film and the shade of the lids, fine vessels and red flesh in the corners, lips, nails, and lashes as fine lines of uneven length
 - [x] Eyelids that blink, close and go along with the eyes, also for faces that have none that move
+- [x] The shape file of Alex belongs to the fuller legs of 1 January 2027
 - [x] Hair as it grows: three fine strands for each one in the file, 42,700 for Alex, which gather in locks, wave a little, end unevenly and stand off here and there; no two hold quite the same pigment
 - [x] Eyebrows as hairs, some 900 on each side, rooted in the skin, and one side is not the mirror of the other; painted ones are taken off the skin
 - [x] Moles, freckles, broken vessels, spots and their marks, a scar, clogged pores and red patches on the face, with colour, height and roughness together, and not the same on both sides
