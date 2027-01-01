@@ -1,4 +1,4 @@
-"""Makes the skin of Alex: maps/alex.jpg, maps/alex_colour.jpg, the finer front of the face in maps/alex_face.jpg and maps/4k/alex_face.jpg, and every map on its own.
+"""Makes the skin of Alex (run alex_scalp.py after it, which takes the black paint off the scalp): maps/alex.jpg, maps/alex_colour.jpg, the finer front of the face in maps/alex_face.jpg and maps/4k/alex_face.jpg, and every map on its own.
 
     pip install numpy scipy opencv-python-headless numba trimesh embreex
     python tools/alex_maps.py <folder with the generated pictures> <folder for the single maps>     # NeuralCharacterEngine lies beside this folder

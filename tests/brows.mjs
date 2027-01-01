@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { browsOf, withoutBrows } from '../src/brows.js';
 import { readCharacter } from '../src/glb.js';
 import { groom } from '../src/groom.js';
+import { rooted, rootsIn } from '../src/roots.js';
 
 let ok = true;
 const check = (fine, text) => {
@@ -41,6 +42,31 @@ check(
   let most = 0;
   for (let i = 0; i < hair.count * K; i++) most = Math.max(most, far(full.at, i, hair.at, i));
   check(most > 0.005 && most < 0.2, `and is not combed anew: ${(100 * most).toFixed(1)} cm away at most`);
+}
+
+// ---- a root for every strand ----
+{
+  const bytes = await readFile(new URL('../shapes/alex.roots', import.meta.url)),
+    own = file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength),
+    roots = rootsIn(bytes, own),
+    spots = (at, count, wide) => new Set(Array.from({ length: count }, (_, s) => [0, 1, 2].map((a) => Math.round(at[3 * s * K + a] / wide)).join())).size;
+  check(roots, 'the file of the roots belongs to alex.glb');
+  const other = own.slice(0);
+  new Uint8Array(other)[2000] ^= 1;
+  check(rootsIn(bytes, other) === null, 'and is refused for another one');
+  for (const times of [3, 2]) {
+    const combed = groom(hair, { times, baby: 0 }),
+      even = rooted(combed, roots),
+      M = combed.count;
+    check(even.at.every(Number.isFinite) && even.count > M + 2000 && even.fine === M, `${times} times: ${M} strands and ${even.count - M} fine ones`);
+    const [was, is] = [combed, even].map((h) => spots(h.at, M, 0.002));
+    check(is > 2.5 * was, `they begin at ${is} places on the scalp instead of ${was}`);
+    let most = 0,
+      long = 0;
+    for (let s = 0; s < M; s++) most = Math.max(most, far(even.at, s * K + K - 1, combed.at, s * K + K - 1));
+    for (let s = M; s < even.count; s++) for (let k = 1; k < K; k++) long = Math.max(long, far(even.at, s * K + k, even.at, s * K + k - 1));
+    check(most < 0.05 && long < 0.04, `the tips stay where they were combed to, within ${(100 * most).toFixed(1)} cm`);
+  }
 }
 
 // ---- eyebrows ----

@@ -9,9 +9,12 @@ const $ = (id) => document.getElementById(id);
 const SKINS = {
   New: {},
   'New, full size': { fine: { ...PEOPLE.alex.fine, url: 'maps/4k/alex_face.jpg' } },
-  Before: { maps: 'maps/before/alex.jpg', pictures: {}, fine: null },
+  Before: { maps: 'maps/before/alex.jpg', pictures: {}, fine: null, tone: undefined },
 };
-let worn = 'New';
+// Her hair: each strand from a root of its own, or from the 900 spots in the file with a painted hairline.
+const HAIRS = { New: {}, Before: { roots: null } };
+let worn = 'New',
+  grown = 'New';
 const SAMPLES = 4;
 
 // ---- everything that can be set ----
@@ -94,7 +97,7 @@ const VIEWS = {
   Hair: { groups: [HAIR], make: () => [], hair: true, cam: { far: 0.42, ...turned(0.4) }, hint: 'A lock of 9,000 strands.' },
   Alex: {
     groups: [FLAWS, MAPS, ...SKIN, EYE, LIDS, LOCKS],
-    make: async () => [await loadCharacter(PEOPLE.alex.file, { ...PEOPLE.alex, ...SKINS[worn] })],
+    make: async () => [await loadCharacter(PEOPLE.alex.file, { ...PEOPLE.alex, ...SKINS[worn], ...HAIRS[grown] })],
     light: PORTRAIT,
     cam: { far: 0.72, yaw: 0.35, pitch: 0.02 },
     // role, how far from where its bone begins, distance, and from where
@@ -288,10 +291,10 @@ function placeOf([role, by]) {
 const does = (name) => (act = { of: MOVES[name], since: now });
 const lookAt = (look) => Object.assign(cam, { at: placeOf(look), far: look[2], yaw: look[3], pitch: 0.02 });
 
-// Another skin for Alex, seen from where one looks now.
-async function wear(name) {
+// Another skin or other hair for Alex, seen from where one looks now.
+async function wear(skin, hair) {
   const from = structuredClone(cam);
-  worn = name;
+  [worn, grown] = [skin, hair];
   await show('Alex');
   if (shown.name === 'Alex') Object.assign(cam, from);
 }
@@ -342,8 +345,10 @@ function buildControls() {
   if (shown.view.look) buttons(field('Move'), Object.keys(MOVES), does);
   if (shown.name === 'Alex' && VIEWS.Alex.skins !== false) {
     const small = matchMedia('(pointer: coarse)').matches, // phones and tablets
-      row = buttons(field('Skin of Alex'), Object.keys(SKINS).filter((n) => !small || !n.endsWith('full size')), wear);
+      row = buttons(field('Skin of Alex'), Object.keys(SKINS).filter((n) => !small || !n.endsWith('full size')), (n) => wear(n, grown)),
+      hairs = buttons(field('Hair of Alex'), Object.keys(HAIRS), (n) => wear(worn, n));
     for (const b of row.children) b.ariaPressed = b.textContent === worn;
+    for (const b of hairs.children) b.ariaPressed = b.textContent === grown;
   }
   // eyes and hair do not use the network
   const light = shown.view.groups.includes(SKIN[0]) || shown.name === 'Tones' ? LIGHT : LIGHT.filter((r) => r[0] !== 'learned');
