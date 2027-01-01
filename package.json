@@ -10,7 +10,7 @@
   },
   "scripts": {
     "start": "python3 -m http.server 8080 --directory ..",
-    "test": "node tests/state.mjs && node tests/safari.mjs && node tests/file.mjs && node tests/people.mjs && node tests/lids.mjs && node tests/brows.mjs && node tests/nose.mjs && node tests/lips.mjs && node tests/flaws.mjs && node tests/bare.mjs && node tests/touch.mjs && node tests/screen.mjs && node tests/water.mjs && npm run -s shapes -- --check && npm run -s roots -- --check && node tests/run.mjs",
+    "test": "node tests/state.mjs && node tests/safari.mjs && node tests/file.mjs && node tests/people.mjs && node tests/lids.mjs && node tests/brows.mjs && node tests/nose.mjs && node tests/lips.mjs && node tests/flaws.mjs && node tests/seams.mjs && node tests/bare.mjs && node tests/touch.mjs && node tests/screen.mjs && node tests/water.mjs && npm run -s shapes -- --check && npm run -s roots -- --check && node tests/run.mjs",
     "shapes": "node tools/shapes.mjs",
     "roots": "node tools/roots.mjs"
   },
