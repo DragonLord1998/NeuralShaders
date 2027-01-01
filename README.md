@@ -181,7 +181,7 @@ There is no skin under the suit in the files, and nothing is made up but plain s
 
 #### Eyelids
 
-If a face has eyes, but no bones for lids, `createCharacter` finds from its shape where each eye is open, and adds five bones for each eye that no file and no engine has to know about. The rims turn round the eyeball until they meet, and lashes and the skin above follow. `character.eyes({ closed, blink, within })`:
+If a face has eyes, but no bones for lids, `createCharacter` finds from its shape where each eye is open, and adds six bones for each eye that no file and no engine has to know about. The rims turn round the eyeball until they meet, and lashes and the skin above follow. An open eye keeps in its fold the skin that a closed one needs: as the lid comes down that skin is laid out on the ball, so a closed lid is round up to its crease, which stays where it is, and the pull fades out towards the brow and the corners. Light falls on it as on the shape it has then; that is worked out again only while lids move, 0.3 ms for Alex on a small cloud computer. That the skin of a lid is stored in its fold and laid out on the ball is a thought from [one-solve-eye](https://github.com/shuyi56/one-solve-eye); none of its code is used. `character.eyes({ closed, blink, within })`:
 
 - `closed` is where the lids should be, 0 open to 1 shut. Eyes fall shut in 2.2 s and open again in 0.7 s; `within` names other seconds, 0 is at once.
 - `blink: true` lets them blink every two to eight seconds, not while they are shut.
@@ -386,7 +386,7 @@ This opens a real Chrome without a window; to use one that is installed already:
 - maps of ordinary skin change nothing; smooth places in a map shine more, others less or more as it says, and its height shows as relief
 - a suit gives way only where its file allows it, to the last bit, wet or dry and at every setting; there it looks as if there had never been a suit; switched off, the picture is the same to the last bit and nothing is made for it
 - values for single points, bones, offsets and a colour map do what they should; skin and cloth, drawn into one open pass, throw shadows on each other
-- lids cover the eyes of Alex, Sam and a face of numbers when they are closed, leave an open face as it was, and go along when the eyes look up or down; blinks and sleep take the time they should; a ray meets the closed lid in front of the eye; bones may come in another order
+- lids cover the eyes of Alex, Sam and a face of numbers when they are closed, leave an open face as it was, and go along when the eyes look up or down; a closed lid lies on the ball up to its crease, and its light is that of its shape; blinks and sleep take the time they should; a ray meets the closed lid in front of the eye; bones may come in another order
 - a character file is read with its picture, marks and hair, and with its shape file, but not with that of another; the shape files in this repo belong to the characters as they are now
 - the shade of hair and of a loose net makes skin darker, not redder, and lies evenly on the neck of Alex
 - the fuller hair of Alex grows only where hair grows in the file; the eyebrows lie on the skin, go with it and are not each other's mirror, and painted ones are gone from the picture while the rest of it stays (`tests/brows.mjs`)

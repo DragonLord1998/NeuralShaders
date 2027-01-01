@@ -3,7 +3,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { readCharacter } from '../src/glb.js';
 import { lashesOf } from '../src/lashes.js';
-import { Blink, lidsOf } from '../src/lids.js';
+import { Blink, leanOf, lidsOf } from '../src/lids.js';
+import { normalMaker } from '../src/mesh.js';
 import { pointsOf, rayMeets } from '../src/touch.js';
 import { face } from './face.js';
 
@@ -105,7 +106,7 @@ function test(name, mesh) {
     off = now.reduce((most, v, i) => Math.max(most, Math.abs(v - mesh.points[i])), 0),
     [wide, half, shut] = [0, 0.5, 1].map((c) => open(at(c)));
   check(
-    off < 5e-5 && joints.length === mesh.joints.length + 10 && lids.mesh.places.length === 3 * joints.length,
+    off < 5e-5 && joints.length === mesh.joints.length + 12 && lids.mesh.places.length === 3 * joints.length,
     `${name}: open eyes leave the face as it was (${(1000 * off).toFixed(3)} mm)`,
   );
   check(
@@ -125,6 +126,43 @@ function test(name, mesh) {
     bowed.every((e, k) => e.every((v, l) => Math.abs(v - below[k][l]) < 0.021)) &&
       [-0.35, 0.35].every((down) => open(at(1, down)).every((v) => v === 0)),
     `${name}: a bowed head changes nothing about that, and closed lids cover them wherever they look`,
+  );
+  // A closed lid is as round as the ball: from its rim up to the crease no skin stands off it. And light falls on it as on the shape it has, not as the bones say
+  const closed = at(1),
+    off_ = lids.eyes.flatMap((_, e) =>
+      [-0.2, 0, 0.2].flatMap((s) =>
+        Array.from({ length: 8 }, (_, k) => rest[e][0] + 0.14 * (rest[e][1] - rest[e][0]) + 0.05 * k)
+          .filter((a) => a < rest[e][1])
+          .map((a) => {
+            const way = [Math.sin(s), Math.cos(s) * Math.sin(a), Math.cos(s) * Math.cos(a)],
+              hit = rayMeets(closed, close[e], hang, lids.eyes[e].c.map((v, k) => v + 0.04 * way[k]), way.map((v) => -v));
+            return 0.04 - hit.far - sizes[e];
+          }),
+      ),
+    );
+  check(
+    Math.max(...off_) < 0.0035 && Math.min(...off_) > 0,
+    `${name}: a closed lid lies on the ball up to the crease, ${(1000 * Math.min(...off_)).toFixed(1)} to ${(1000 * Math.max(...off_)).toFixed(1)} mm over it`,
+  );
+  const light = leanOf(lids, mesh, hang),
+    lean = light.lean(1, [0, 0], mesh.points).slice(), // it writes to the same place every time
+    normals = normalMaker(mesh),
+    [flat, real] = [normals(mesh.points), normals(closed)],
+    turn = whole(joints.length);
+  lids.turn(turn, 1);
+  const wrong = (more) => {
+    const all = [...lids.moving].map((i) => {
+      const n = [0, 1, 2].map((a) => flat[3 * i + a] + (more ? lean[3 * (i - light.from) + a] : 0)),
+        out = [0, 0, 0];
+      for (let b = 0; b < 4; b++)
+        for (let r = 0; r < 3; r++) for (let a = 0; a < 3; a++) out[r] += (hang[8 * i + 4 + b] / 65535) * turn[12 * hang[8 * i + b] + 4 * r + a] * n[a];
+      return Math.acos(Math.max(-1, Math.min(1, out.reduce((s, v, a) => s + v * real[3 * i + a], 0) / (Math.hypot(...out) || 1))));
+    });
+    return (180 / Math.PI) * (all.reduce((s, v) => s + v, 0) / all.length);
+  };
+  check(
+    wrong(true) < 2 && light.lean(0, [0, 0], mesh.points).every((v) => v === 0),
+    `${name}: light falls on closed lids as on their shape, ${wrong(true).toFixed(1)} degrees off instead of ${wrong(false).toFixed(1)}; on open ones nothing changes`,
   );
   let sum = 0;
   for (let i = 0; i < weights.length; i += 4) sum = Math.max(sum, Math.abs(1 - weights[i] - weights[i + 1] - weights[i + 2] - weights[i + 3]));
