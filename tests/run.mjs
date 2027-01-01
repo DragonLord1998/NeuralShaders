@@ -30,7 +30,7 @@ try {
   page.on('console', (m) => m.type() === 'error' && console.log('[page]', m.text()));
   page.on('pageerror', (e) => console.log('[page]', e.message));
   await page.goto(`http://127.0.0.1:${server.address().port}/tests/page.html`);
-  await page.waitForFunction('window.result', null, { timeout: 100000 });
+  await page.waitForFunction('window.result', null, { timeout: +process.env.PATIENCE || 100000, polling: 200 });
   const result = await page.evaluate('window.result');
   console.log(result.lines.join('\n'));
   ok = result.ok;

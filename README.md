@@ -117,6 +117,8 @@ fabric.around(middleOfTheBody, 1.1);             // metres; a ball that the clot
 
 Each part looks like what its fabric is called: `cotton`, `denim`, `wool`, `leather`, `silk`, `satin` and others, listed at the top of `src/fabric.js`. The long smooth threads of silk and satin throw light in a broad fan across themselves and in their own colour, so the shine is soft and changes with the folds. `fabric.look(part, { colour, rough, fuzz, thread, silk })` changes a part; `silk` goes from 0, no such shine, to 1, satin.
 
+Knitted fabrics have ribs: 4.2 mm wide on `rib` and 6.5 mm on `knit`, set by eye. `ribs.js` lays them once, on the fabric as it was cut: body, sleeves and legs are each a tube, and around every tube there is a whole number of ribs. So they run along a sleeve, spread where the fabric is pulled wide and close up where it narrows. On a tube that gets much wider, ribs get wider too, a real knit would add some.
+
 Fabric can be printed with one more colour. A part then has a fifth entry: `['cotton', '#f6e7c8', from, to, { pattern: 'flowers', colour2: '#d9573c', size: 14 }]`, with `stripes`, `flowers` or `leaves`, and `size` in centimetres until it repeats. A print is laid on the garment as it was sewn, from the front, from the sides and from above, so it moves and folds with the fabric and does not match where these meet, a little to the front and the back of where a side seam would be. From afar it turns into an even colour. A dress that fills a picture of 1600 by 1112 pixels takes 0.3 to 0.4 ms more with a print and the same as before without one, 11.5 ms in all (Intel laptop, in turns); making the picture of a pattern takes some 50 ms, once.
 
 It and `createHair` offer the same `prepare`, `draw` and `destroy`. `frame = { time, dt, view, eye, width, height, light, casters }` is described in [how the parts fit together](https://github.com/DragonLord1998/NeuralStudio/blob/main/docs/how-the-parts-fit.md). Additions to it:
@@ -297,6 +299,7 @@ Hair was combed as it is in the file, and that is how it comes to rest. Four sec
 | `ovals.js` | the larger parts of a body as stretched balls that move with the bones; `freeWay` tells how freely light passes them |
 | `skin_maps.js` | height, roughness and shine from a picture: `mapsAt`; `skinMapTextures(device, picture)` lays them down |
 | `relief.js` | the grooves of muscles that pull: `leaning` turns the normal, `reliefTexture(device, { size, data })` lays their picture down |
+| `ribs.js` | which way the ribs of a knit run |
 | `prints.js` | patterns for fabric, as small pictures made from numbers |
 | `people.js` | who there is, and what each is made of, for every page: `PEOPLE`, `filesOf`, `readPerson` |
 | `groom.js` | `groom(hair)` makes the hair of a file fuller; no graphics card needed |
