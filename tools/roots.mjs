@@ -18,7 +18,7 @@ const here = path.resolve(import.meta.dirname, '..'),
   to = path.join(here, 'shapes/alex.roots'),
   TIMES = 3, // strands for each one of the file
   PHONE = 2, // and on phones: fine hairs go along with one that is there too
-  GAP = 0.0009, // metres on each side of the parting without hair
+  GAP = 0.0003, // metres on each side of the parting without hair
   EDGE = 3200, // fine hairs along the edge
   YOUNG = 900; // and everywhere else
 const smooth = (from, to, v) => {
@@ -164,8 +164,9 @@ const anywhere = () => {
     at = mixed(t.corners);
   // the edge is no clean line
   const uneven = Math.sin(at[0] * 510 + 1.3 * Math.sin(at[2] * 330)) * 0.5 + Math.sin(at[1] * 820 + at[0] * 260) * 0.5;
-  const [thin, deep] = ink(...mixed(t.uv));
-  return { at, out: t.out, ink: thin + 0.08 * uneven, deep: deep + 0.08 * uneven };
+  const [thin, deep, high, higher] = ink(...mixed(t.uv)),
+    brow = smooth(0.02, 0.06, at[2] - middle[2]); // above the forehead it was painted too low
+  return { at, out: t.out, ink: thin + (high - thin) * brow + 0.08 * uneven, deep: deep + (higher - deep) * brow + 0.08 * uneven };
 };
 
 // ---- a place for every strand ----
@@ -224,35 +225,55 @@ const roots = new Float32Array(3 * M),
   lifts = new Float32Array(M);
 let still = 0;
 for (const g of groups) {
-  const { places } = g;
-  if (!places.length) {
+  // a spot without any, as those on the wrong side of the parting: the nearest ones on its own side
+  if (!g.places.length && !nape(g))
+    g.places = places
+      .map((p) => [apart(p.at, g.at), p, beside(p.at)])
+      .filter(([d, , x]) => d < 0.036 && (x === null || !g.side || g.side === Math.sign(x)))
+      .sort((a, b) => a[0] - b[0])
+      .slice(0, 3 * g.strands.length)
+      .map((l) => l[1]);
+  const { places: own } = g;
+  if (!own.length) {
     still += g.strands.length;
     for (const i of g.strands) roots.set(rootOf(full.at, i), 3 * i);
     continue;
   }
   const ahead = g.strands.map((i) => way(full.at, i, 3)).reduce((a, b) => a.map((v, k) => v + b[k])),
-    across = cross(ahead, places[0].out),
+    across = cross(ahead, own[0].out),
     many = g.strands.length,
     sorted = (list, of) => list.map((v) => [dot(of(v), across), v]).sort((a, b) => a[0] - b[0]).map((v) => v[1]),
-    picked = sorted(g.strands.map((_, k) => places[Math.floor(((k + chance()) / many) * places.length)]), (p) => p.at);
+    picked = sorted(g.strands.map((_, k) => own[Math.floor(((k + chance()) / many) * own.length)]), (p) => p.at);
   sorted(g.strands, (i) => way(full.at, i, K >> 1)).forEach((i, k) => roots.set(picked[k].at, 3 * i));
 }
 
-// Where still nobody grows within 2.5 mm, one comes over from the most crowded place close by. Along the parting it is 1 mm: there hair leaves to both sides and nothing lies over it.
+// Where still nobody grows within 1.6 mm, one comes over from the most crowded place around. Along the parting it is 1 mm: there hair leaves to both sides and nothing lies over it.
 {
   const over = groups.filter((g) => !nape(g)).flatMap((g) => g.strands.map((i) => ({ i, side: g.side, at: [0, 1, 2].map((a) => roots[3 * i + a]) }))),
     there = new Near(over, (q) => q.at);
   let came = 0;
+  // where a strand goes within its first centimetres
+  for (const q of over) {
+    const w = way(full.at, q.i, 5),
+      l = Math.hypot(...w) || 1;
+    q.to = w.map((v) => v / l);
+  }
   for (const p of places) {
     const x = beside(p.at),
+      edge = x !== null && Math.abs(x) < 0.012,
       close = [];
     let bare = true;
-    there.each(p.at, x !== null && Math.abs(x) < 0.007 ? 0.001 : 0.0025, () => (bare = false));
+    there.each(p.at, edge ? (Math.abs(x) < 0.004 ? 0.0007 : 0.001) : 0.0016, () => (bare = false));
     if (!bare) continue;
-    there.each(p.at, 0.02, (q, d) => (x === null || !q.side || q.side === Math.sign(x)) && close.push([d, q]));
+    there.each(p.at, 0.025, (q, d) => (x === null || !q.side || q.side === Math.sign(x)) && close.push([d, q]));
+    // only who goes the same way as those who grow there, so that they do not cross; beside the parting who leaves it
+    const flow = [0, 0, 0];
+    for (const [d, q] of close) if (d < 0.008) q.to.forEach((v, a) => (flow[a] += v));
+    const strong = Math.hypot(...flow);
     let [most, one] = [1, null];
-    for (let k = 0; k < Math.min(24, close.length); k++) {
+    for (let k = 0; k < Math.min(60, close.length); k++) {
       const [d, q] = close[Math.floor(chance() * close.length)];
+      if (edge ? q.to[0] * Math.sign(x) < 0.5 : strong && dot(q.to, flow) < 0.8 * strong) continue;
       let crowded = 0;
       there.each(q.at, 0.0025, () => crowded++);
       if (crowded - 300 * d > most) [most, one] = [crowded - 300 * d, q];
@@ -334,7 +355,7 @@ console.log(
   `shapes/alex.roots, ${Math.round(made.length / 1000)} kB: ${M} strands from ${spots.size} spots on ${Math.round(area * 1e4)} cm2, ${fine.length} fine ones, ${still} left where they were, ${((100 * inside) / looked).toFixed(2)} % of the points near the scalp lie in it`,
 );
 
-// How dark the skin is painted at a place of the uv: 1 scalp, 0 skin; there, 2 and 6 mm around at its lightest: so much further in the fine and the others begin
+// How dark the skin is painted at a place of the uv: 1 scalp, 0 skin; there, 2, 6, 10 and 14 mm around at its lightest: so much further in the fine and the others begin, at the sides and above the forehead
 async function inkOf({ bytes, type }) {
   const { chromium } = await import(process.env.PLAYWRIGHT ? pathToFileURL(process.env.PLAYWRIGHT) : 'playwright').then((m) => m.default || m),
     browser = await chromium.launch({ executablePath: process.env.CHROME || undefined }),
@@ -356,6 +377,8 @@ async function inkOf({ bytes, type }) {
     ),
   );
   await browser.close();
+  // Along the seam over the head the picture shows what lies beside the skin; that is scalp too. The head has the right half of the picture.
+  for (let y = 0; y < 0.42 * H; y++) for (let x = W / 2; x < W; x++) if (y < 0.14 * H || Math.abs(x / W - 0.75) > 0.225) grey[y * W + x] = 0;
   // one dot is some 1.4 mm
   const shrunk = (dots) =>
     grey.map((_, i) => {
@@ -365,6 +388,6 @@ async function inkOf({ bytes, type }) {
           if (a * a + b * b <= dots * dots + 1) most = Math.max(most, grey[Math.min(H - 1, Math.max(0, Math.floor(i / W) + b)) * W + Math.min(W - 1, Math.max(0, (i % W) + a))]);
       return most;
     });
-  const maps = [1, 4].map(shrunk);
+  const maps = [1, 4, 7, 10].map(shrunk);
   return (u, v) => maps.map((m) => 1 - smooth(45, 135, m[Math.min(H - 1, Math.max(0, Math.floor(v * H))) * W + Math.min(W - 1, Math.max(0, Math.floor(u * W)))]));
 }

@@ -271,7 +271,7 @@ node tools/shapes.mjs one.glb one.shape   # for a character of your own
 
 #### Roots
 
-In the file of Alex some 14,000 strands spring from about 900 spots, a third of them from four small ones at the nape, and the hairline is painted. `shapes/alex.roots` (402 kB) says for each of the 42,000 strands that are drawn where on the scalp it grows, and adds 4,100 fine ones: short ones at the hairline, and some of every length elsewhere, as hair that fell out grows again. Strands keep to their side of the parting, and come back to where they were combed within 9 cm, so the style stays, and the guides move them as before. On phones it is 28,000 strands and the same fine ones.
+In the file of Alex some 14,000 strands spring from about 900 spots, a third of them from four small ones at the nape, and the hairline is painted. `shapes/alex.roots` (402 kB) says for each of the 42,000 strands that are drawn where on the scalp it grows, and adds 4,100 fine ones: short ones at the hairline, and some of every length elsewhere, as hair that fell out grows again. Strands keep to their side of the parting, and come back to where they were combed within 9 cm, so the style stays, and the guides move them as before. On phones it is 28,000 strands and the same fine ones. The hairline lies about 1 cm higher than it is painted. Where a place would stay bare, a strand comes over from a crowded one close by, if it goes the same way; beside the parting only such that leave it to their side. The picture shows skin along its seam over the middle of the head, which is no bare scalp: the tool fills it.
 
 ```sh
 npm run roots                 # shapes/alex.roots, about a minute; needs playwright, which unpacks the picture of the skin
@@ -451,7 +451,7 @@ Dry hair near by is lit at the points of its strands only, and the picture reads
 - Hair does not touch other hair, nor clothes that are not part of the character, nor hands. Furniture is boxes only, the eight nearest, and a pillow has the shape of its box. Only the guides are kept out of the body; a single strand can still cut through a shoulder. Ends that a shoulder holds up may bristle for a moment.
 - Dents move the skin, but do not change how light falls on it.
 - Lashes throw no shadow. Lids move, but cheeks and brows do not go along.
-- Eyebrows throw no shadow either, and there is one shape of them. The painted hairs at the hairline of Alex are still a picture.
+- Eyebrows throw no shadow either, and there is one shape of them.
 - The red flesh in the inner corner of the eye is drawn on the ball and on the skin, it is no lump in the mesh. Skin has no down. When Alex's eyes are closed, the skin above their inner corner is stretched and too dark.
 - The fold beside Alex's nose is shallow in the mesh itself, so some of its shade is still painted.
 - How much hair shades the skin under it is worked out for hair as it was combed; when it swings aside, its real shadow goes along, but not this softer one.
