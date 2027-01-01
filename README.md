@@ -123,6 +123,10 @@ Knitted fabrics have ribs: 4.2 mm wide on `rib` and 6.5 mm on `knit`, set by eye
 
 Fabric can be printed with one more colour. A part then has a fifth entry: `['cotton', '#f6e7c8', from, to, { pattern: 'flowers', colour2: '#d9573c', size: 14 }]`, with `stripes`, `flowers` or `leaves`, and `size` in centimetres until it repeats. A print is laid on the garment as it was sewn, from the front, from the sides and from above, so it moves and folds with the fabric and does not match where these meet, a little to the front and the back of where a side seam would be. From afar it turns into an even colour. A dress that fills a picture of 1600 by 1112 pixels takes 0.3 to 0.4 ms more with a print and the same as before without one, 11.5 ms in all (Intel laptop, in turns); making the picture of a pattern takes some 50 ms, once.
 
+A part can say where it was sewn together. That is a sixth entry: `['denim', '#162b48', from, to, null, { colour: '#d08a3c', lines: [[0, x, y, z, x, y, z, ...], ...] }]`. Each line lies on the garment as it was cut, in tenths of a millimetre, and starts with 0 for a seam or 1 for thread alone. `seams.js` works out once, for every point, how far it is from the nearest line and from the nearest open edge, and how far along. From that the shader draws the crease, stitch after stitch with the small dents they pull into the fabric, the turned hem and its thread. So stitches are sharp although points of the fabric are 1 to 3 cm apart, and nothing has to be simulated. `colour` is that of the thread; without it, it is close to the fabric's own. Open edges are drawn round and as thick as the fabric is when it is folded over, 2.8 mm for denim and 0.9 mm for silk. How deep hems are, how long stitches are and how thick edges are is in a table at the top of `seams.js`; the numbers are judged by eye, not measured. Two lines closer together than about 1 cm share one point, so there the rows can jump.
+
+Denim has a grain of its own: indigo threads that are not equally dark, white ones between them in slanting lines 0.9 mm apart, and paler cloth where seams and hems rub. From afar the lines fade into an even colour.
+
 It and `createHair` offer the same `prepare`, `draw` and `destroy`. `frame = { time, dt, view, eye, width, height, light, casters }` is described in [how the parts fit together](https://github.com/DragonLord1998/NeuralStudio/blob/main/docs/how-the-parts-fit.md). Additions to it:
 
 - `light.to` is a direction towards the lamp. A `colour` of 1 makes a white, matt surface that faces the lamp look 1. `light.fill` and `light.back`, each `{ to, colour }`, replace the two weak lamps that otherwise go along with the camera. These two have no shadow map. The one behind is held back where a larger part of the body stands in its way, so that close up it does not shine through the neck on the edge of the jaw; the one in front is not.
@@ -313,6 +317,7 @@ Hair was combed as it is in the file, and that is how it comes to rest. Four sec
 | `skin_maps.js` | height, roughness and shine from a picture: `mapsAt`; `skinMapTextures(device, picture)` lays them down |
 | `relief.js` | the grooves of muscles that pull: `leaning` turns the normal, `reliefTexture(device, { size, data })` lays their picture down |
 | `ribs.js` | which way the ribs of a knit run |
+| `seams.js`, `seams.wgsl.js` | where a garment is sewn, and how crease, thread, hems and denim look |
 | `prints.js` | patterns for fabric, as small pictures made from numbers |
 | `people.js` | who there is, and what each is made of, for every page: `PEOPLE`, `filesOf`, `readPerson` |
 | `groom.js` | `groom(hair)` makes the hair of a file fuller; no graphics card needed |
@@ -408,6 +413,7 @@ This opens a real Chrome without a window; to use one that is installed already:
 - everybody in `people.js` comes with all their files, for a page that hands over buffers or views, and with less if a file is missing (`tests/people.mjs`)
 - a painted crease beside the nose is found and comes to lie in the fold, the skin is nowhere folded over, and an even skin stays as it is (`tests/nose.mjs`)
 - moles, freckles, vessels, spots and the scar lie on the skin of the face, not on eyes or limbs, are the same every time and not the same on both sides; wrinkles and shade lie round the eyes (`tests/flaws.mjs`)
+- a seam and a row of thread are found where they lie, with a sign for the side, and end where they end; the edges of a garment get their round hem, a belt loop none (`tests/seams.mjs`)
 - uneven lashes are never longer than those of the file, the same every time, and go along with the lids (`tests/lids.mjs`)
 - a ray that passes beside the ball or beside Alex finds the skin next to it, and the next place if that one is hidden
 - on made-up graphics cards of different speed the picture gets fewer points until it is in time, more when there is time again, and does not go to and fro
