@@ -1456,6 +1456,30 @@ export async function run(print) {
     [plain, odd, half, printed].forEach((c) => c.destroy());
   }
   {
+    // sewn fabric: a sheet of 10 by 10 cm with a seam from top to bottom, and the same without one
+    const N = 11,
+      points = Float32Array.from({ length: 3 * N * N }, (_, i) => [((i / 3) | 0) % N, (i / 3 / N) | 0, 5][i % 3] / 100 - 0.05),
+      faces = Uint32Array.from({ length: (N - 1) ** 2 }, (_, i) => i + ((i / (N - 1)) | 0)).reduce((all, a) => (all.push(a, a + 1, a + N + 1, a, a + N + 1, a + N), all), []),
+      sheet = { points, faces: Uint32Array.from(faces) },
+      seam = [0, ...Array.from({ length: N }, (_, k) => [0, 100 * k - 500, 0]).flat()],
+      worn = (...lines) => kit.createFabric(device, OPTIONS, { ...sheet, parts: [['cotton', '#ffffff', 0, faces.length / 3, null, { colour: '#00ff00', lines }]] }),
+      both = [await worn(seam), await worn()],
+      found = [];
+    for (const cloth of both) {
+      const p = await picture([cloth], frameOf({ high: 0.06 })),
+        green = [];
+      for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) if (p[4 * (y * SIZE + x) + 1] > 2 * p[4 * (y * SIZE + x)]) green.push((1000 * ((x + 0.5) / SIZE - 0.5)) * 0.06);
+      found.push(green);
+    }
+    const [beside, none] = found,
+      where = beside.map(Math.abs);
+    check(
+      beside.length > 200 && Math.min(...where) > 3.4 && Math.max(...where) < 4.6 && none.length === 0,
+      `stitches run ${f(where.reduce((a, b) => a + b, 0) / where.length, 1)} mm beside a seam, and nowhere without one: ${beside.length} and ${none.length} pixels of thread`,
+    );
+    both.forEach((c) => c.destroy());
+  }
+  {
     // red cloth close behind white cloth, whichever is drawn first; and faces that belong to no part leave no hole
     const two = (order) => ({
       points: Float32Array.of(
