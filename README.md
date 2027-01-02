@@ -127,6 +127,17 @@ A part can say where it was sewn together. That is a sixth entry: `['denim', '#1
 
 Denim has a grain of its own: indigo threads that are not equally dark, white ones between them in slanting lines 0.9 mm apart, and paler cloth where seams and hems rub. From afar the lines fade into an even colour.
 
+`createTailored` draws clothes that are far finer than what is simulated: cut from flat pieces and sewn, with pockets, stitches, buttons and swatches of colour, normal, roughness and metal. A simulated outfit with a point every 3 cm carries them:
+
+```js
+const fabric = await createTailored(device, options, { base: { points: clothes.round, faces, parts, drawn, wet }, garments, swatch });
+fabric.move(encoder);                            // after the clothes have moved and before anything is drawn
+fabric.opened(true);                             // a zip is open: what lay hidden under it may show, and nothing is drawn across the gap
+fabric.look(0, { colour: '#1b2c55' });           // dyes a garment; null: as it was made
+```
+
+Once, when an outfit is put on, `bind.js` looks for the simulated triangle next to every fine point. From then on a compute shader keeps the point where it was beside that triangle. So a pocket goes along when the fabric swings, and an open zip opens the fine fabric too. Folds over 6 mm that the fine cloth was draped with are faded, because the simulated one makes its own, except in pressed pleats and in lengths of cloth such as a pallu. A hem that was sewn longer than the simulated one is taken in, to 2 cm at most. New small folds do not appear. Beside an open edge that cuts across such folds up to half their height stays. Bumps and weave fade with the distance, or they would flicker. Where the garments come from: [NeuralCloth](https://github.com/DragonLord1998/NeuralCloth), which is also where they can be seen, in its cloth designer.
+
 It and `createHair` offer the same `prepare`, `draw` and `destroy`. `frame = { time, dt, view, eye, width, height, light, casters }` is described in [how the parts fit together](https://github.com/DragonLord1998/NeuralStudio/blob/main/docs/how-the-parts-fit.md). Additions to it:
 
 - `light.to` is a direction towards the lamp. A `colour` of 1 makes a white, matt surface that faces the lamp look 1. `light.fill` and `light.back`, each `{ to, colour }`, replace the two weak lamps that otherwise go along with the camera. These two have no shadow map. The one behind is held back where a larger part of the body stands in its way, so that close up it does not shine through the neck on the edge of the jaw; the one in front is not.
@@ -318,6 +329,9 @@ Hair was combed as it is in the file, and that is how it comes to rest. Four sec
 | `relief.js` | the grooves of muscles that pull: `leaning` turns the normal, `reliefTexture(device, { size, data })` lays their picture down |
 | `ribs.js` | which way the ribs of a knit run |
 | `seams.js`, `seams.wgsl.js` | where a garment is sewn, and how crease, thread, hems and denim look |
+| `tailored.js`, `tailored.wgsl.js` | fine, sewn clothes that a coarse simulation carries: `createTailored`; `SWATCH` says which swatch stands for which fabric |
+| `bind.js`, `bind_worker.js` | `bindTo` ties fine points to the triangles of a coarser fabric; `bindApart` does it beside the page, so that it does not stand still meanwhile |
+| `notions.js` | the shapes of stitches, buttons, rivets, crystals and zip teeth |
 | `prints.js` | patterns for fabric, as small pictures made from numbers |
 | `people.js` | who there is, and what each is made of, for every page: `PEOPLE`, `filesOf`, `readPerson` |
 | `groom.js` | `groom(hair)` makes the hair of a file fuller; no graphics card needed |
@@ -414,6 +428,7 @@ This opens a real Chrome without a window; to use one that is installed already:
 - a painted crease beside the nose is found and comes to lie in the fold, the skin is nowhere folded over, and an even skin stays as it is (`tests/nose.mjs`)
 - moles, freckles, vessels, spots and the scar lie on the skin of the face, not on eyes or limbs, are the same every time and not the same on both sides; wrinkles and shade lie round the eyes (`tests/flaws.mjs`)
 - a seam and a row of thread are found where they lie, with a sign for the side, and end where they end; the edges of a garment get their round hem, a belt loop none (`tests/seams.mjs`)
+- fine cloth lies where it was sewn while nothing moves, turns with the simulated cloth, and holds on to its own side of a zip; a button keeps its size (`tests/tailored.mjs`)
 - uneven lashes are never longer than those of the file, the same every time, and go along with the lids (`tests/lids.mjs`)
 - a ray that passes beside the ball or beside Alex finds the skin next to it, and the next place if that one is hidden
 - on made-up graphics cards of different speed the picture gets fewer points until it is in time, more when there is time again, and does not go to and fro

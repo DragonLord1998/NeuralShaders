@@ -21,6 +21,7 @@ export { shapeFile } from './shape_file.js';
 export { rooted, rootsFile, rootsIn } from './roots.js';
 export { createCharacter } from './character.js';
 export { createFabric } from './fabric.js';
+export { createTailored, SWATCH } from './tailored.js';
 export { createHair, growLock } from './hair.js';
 export { createScreen, Fit } from './screen.js';
 export { colourOf, hexOf } from './stage.js';
